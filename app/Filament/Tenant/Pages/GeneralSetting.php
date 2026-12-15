@@ -3,13 +3,15 @@
 namespace App\Filament\Tenant\Pages;
 
 use App\Filament\Tenant\Resources\Traits\RefreshThePage;
+use App\Models\License;
 use App\Models\Tenants\About;
 use App\Models\Tenants\Profile;
 use App\Models\Tenants\Setting;
 use App\Models\Tenants\UploadedFile;
 use App\Models\Tenants\User;
-use App\Support\Storage\StoredFileUrl;
+use App\Services\License\License as LicenseGate;
 use App\Services\Tenants\AboutService;
+use App\Support\Storage\StoredFileUrl;
 use App\Traits\HasTranslatableResource;
 use Filament\Actions\Contracts\HasActions;
 use Filament\Forms\Components\Actions;
@@ -18,6 +20,7 @@ use Filament\Forms\Components\Checkbox;
 use Filament\Forms\Components\Section;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Tabs;
+use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Concerns\InteractsWithForms;
 use Filament\Forms\Contracts\HasForms;
@@ -25,12 +28,15 @@ use Filament\Forms\Form;
 use Filament\Notifications\Notification;
 use Filament\Pages\Concerns\InteractsWithFormActions;
 use Filament\Pages\Page;
-use Illuminate\Support\Facades\File;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
-use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\Rules\Password;
 use Laravel\Pennant\Feature;
+use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 
 class GeneralSetting extends Page implements HasActions, HasForms
 {
@@ -45,9 +51,14 @@ class GeneralSetting extends Page implements HasActions, HasForms
 
     protected static string $view = 'filament.tenant.pages.general-setting';
 
+    public static function canAccess(): bool
+    {
+        return can('access general setting');
+    }
+
     public $about = [
         'shop_location' => '',
-        'photo' => [],
+        'photo' => '',
     ];
 
     public $setting = [];
@@ -56,14 +67,20 @@ class GeneralSetting extends Page implements HasActions, HasForms
 
     public $profile = [];
 
+    public $license = [
+        'token' => '',
+        'plan' => 'free',
+    ];
+
     public function mount(): void
     {
         $about = About::first()?->toArray() ?? $this->about;
         if ($about) {
-            $about['preview_image'] = $about['photo'];
-            $about['photo_original_name'] = $this->findUploadedFileOriginalName($about['photo'] ?? null);
-            $about['photo'] = $this->formatExistingFileUploadState($about['photo'] ?? null);
-
+            $storedPhoto = $about['photo'] ?? null;
+            $storedPhoto = is_array($storedPhoto) ? (array_values($storedPhoto)[0] ?? null) : $storedPhoto;
+            $about['preview_image'] = $storedPhoto;
+            $about['photo_original_name'] = $this->findUploadedFileOriginalName($storedPhoto);
+            $about['photo'] = $this->formatExistingFileUploadState($storedPhoto);
             foreach (config('setting.key') as $key) {
                 $this->setting[$key] = Setting::get($key);
             }
@@ -77,22 +94,27 @@ class GeneralSetting extends Page implements HasActions, HasForms
             'stock-opname' => Feature::active('stock-opname'),
             'voucher' => Feature::active('voucher'),
             'pos-v2' => Feature::active('pos-v2'),
-            'product-import' => Feature::active('product-import')
+            'product-import' => Feature::active('product-import'),
         ];
 
-        /** @var User $user */
+        $this->license = [
+            'token' => License::token(),
+            'plan' => app(LicenseGate::class)->plan(),
+        ];
+
         $user = auth()->user();
         $profile = $user->profile;
 
         $this->profile = [
             'name' => $user->name,
             'email' => $user->email,
-            'phone' => $profile->phone,
-            'address' => $profile->address,
-            'locale' => $profile->locale,
-            'timezone' => $profile->timezone,
-            'photo' => $this->formatExistingFileUploadState($profile->photo),
-            'photo_original_name' => $this->findUploadedFileOriginalName($profile->photo),
+            'phone' => $profile?->phone,
+            'address' => $profile?->address,
+            'locale' => $profile?->locale,
+            'timezone' => $profile?->timezone,
+            'photo' => $this->formatExistingFileUploadState($profile?->photo),
+            'photo_original_name' => $this->findUploadedFileOriginalName($profile?->photo),
+            'default_company_id' => $user->default_company_id,
         ];
     }
 
@@ -136,6 +158,14 @@ class GeneralSetting extends Page implements HasActions, HasForms
                                 ->numeric()
                                 ->suffix('%')
                                 ->translateLabel(),
+                            Select::make('cash_drawer_enabled')
+                                ->label(__('Cash drawer'))
+                                ->visible(can('enable cash drawer'))
+                                ->options([
+                                    false => __('Inactive'),
+                                    true => __('Active'),
+                                ])
+                                ->translateLabel(),
                             Actions::make([
                                 Action::make('Save')
                                     ->translateLabel()
@@ -149,13 +179,13 @@ class GeneralSetting extends Page implements HasActions, HasForms
                         ->translateLabel()
                         ->schema([
                             Section::make([
-                                Checkbox::make('supplier')->inline()->translateLabel(),
-                                Checkbox::make('purchasing')->inline()->translateLabel(),
-                                Checkbox::make('receivable')->inline()->translateLabel(),
-                                Checkbox::make('stock-opname')->label('Stock opname')->inline()->translateLabel(),
-                                Checkbox::make('voucher')->inline()->translateLabel(),
-                                Checkbox::make('pos-v2')->label('POS V2')->inline()->translateLabel(),
-                                Checkbox::make('product-import')->label('Product import')->inline()->translateLabel(),
+                                Checkbox::make('supplier')->inline(),
+                                Checkbox::make('purchasing')->inline(),
+                                Checkbox::make('receivable')->inline(),
+                                Checkbox::make('stock-opname')->inline(),
+                                Checkbox::make('voucher')->inline(),
+                                Checkbox::make('pos-v2')->label('POS V2')->inline(),
+                                Checkbox::make('product-import')->inline(),
                             ]),
                             Actions::make([
                                 Action::make('Save')
@@ -164,12 +194,61 @@ class GeneralSetting extends Page implements HasActions, HasForms
                                     ->action('saveFeature'),
                             ]),
                         ]),
+                    Tabs\Tab::make('License')
+                        ->statePath('license')
+                        ->visible(can('access general setting'))
+                        ->translateLabel()
+                        ->schema([
+                            Textarea::make('token')
+                                ->label(__('License key'))
+                                ->rows(4)
+                                ->helperText(__('Plan').': '.$this->license['plan']),
+                            Actions::make([
+                                Action::make('Save')
+                                    ->translateLabel()
+                                    ->requiresConfirmation()
+                                    ->action('saveLicense'),
+                            ]),
+                        ]),
                     Tabs\Tab::make('Profile')
                         ->statePath('profile')
                         ->translateLabel()
-                        ->schema(Profile::form()),
+                        ->schema([
+                            Select::make('default_company_id')
+                                ->label(__('Default shop'))
+                                ->placeholder(__('First shop'))
+                                ->helperText(__('The shop entered after signing in.'))
+                                ->options(fn (): array => auth()->user()
+                                    ->companies()
+                                    ->where('enabled', true)
+                                    ->orderBy('name')
+                                    ->pluck('name', 'companies.id')
+                                    ->all()),
+                            ...Profile::form(),
+                        ]),
                 ]),
         ]);
+    }
+
+    public function saveLicense(LicenseGate $license): void
+    {
+        $token = trim((string) $this->license['token']);
+
+        $license->store($token);
+
+        if ($token !== '' && ! $license->licensed()) {
+            Notification::make()
+                ->title(__('Invalid license key'))
+                ->danger()
+                ->send();
+        } else {
+            Notification::make()
+                ->title(__('Success'))
+                ->success()
+                ->send();
+        }
+
+        $this->mount();
     }
 
     public function saveApp(): void
@@ -179,6 +258,10 @@ class GeneralSetting extends Page implements HasActions, HasForms
         ]);
 
         foreach ($this->setting as $key => $value) {
+            if ($key === 'cash_drawer_enabled' && ! can('enable cash drawer')) {
+                continue;
+            }
+
             Setting::set($key, $value);
         }
 
@@ -190,22 +273,53 @@ class GeneralSetting extends Page implements HasActions, HasForms
         $this->mount();
     }
 
+    /**
+     * Store a TemporaryUploadedFile on the tmp disk and create an UploadedFile record.
+     * Returns the UploadedFile ID for use with the ID-based lookup flow.
+     */
+    private function storeAsUploadedFile(TemporaryUploadedFile $image): int
+    {
+        $tmpDisk = config('filesystems.tmp_disk');
+        $filename = $image->getFilename();
+
+        $image->storePubliclyAs('', $filename, $tmpDisk);
+
+        $fullUrl = Storage::disk($tmpDisk)->url($filename);
+
+        $uploadedFile = UploadedFile::create([
+            'name' => $filename,
+            'original_name' => $image->getClientOriginalName(),
+            'url' => $fullUrl,
+            'mime_type' => $image->getMimeType(),
+            'extension' => $image->extension(),
+            'size' => $image->getSize(),
+            'relative_path' => $filename,
+            'path' => '',
+            'disk' => $tmpDisk,
+        ]);
+
+        return $uploadedFile->id;
+    }
+
     public function saveAbout(AboutService $aboutService): void
     {
         $this->validate([
-            'about.shop_name' => 'required',
-            'about.business_type' => 'required',
-            'about.shop_location' => 'required',
-            // 'about.currency' => 'required',
-            // 'data.photo' => 'required',
+            'about.shop_name' => ['required'],
+            'about.business_type' => ['required'],
+            'about.shop_location' => ['required'],
         ]);
 
-        $data = $this->form->getState()['about'] ?? $this->about;
-        $data['photo_url'] = $this->resolvePhotoUrl($data['photo'] ?? null, $data['photo_original_name'] ?? null);
-        unset($data['photo']);
-        unset($data['photo_original_name']);
+        $photoState = $this->about['photo'] ?? null;
+        $firstPhoto = is_array($photoState) ? (array_values($photoState)[0] ?? null) : $photoState;
 
-        $aboutService->createOrUpdate($data);
+        if ($firstPhoto instanceof TemporaryUploadedFile) {
+            $this->about['uploaded_file_id'] = $this->storeAsUploadedFile($firstPhoto);
+            $this->about['photo'] = null;
+        } elseif (blank($firstPhoto) && filled($this->about['photo_original_name'] ?? null)) {
+            $this->about['uploaded_file_id'] = null;
+        }
+
+        $aboutService->createOrUpdate($this->about);
 
         Notification::make()
             ->title(__('Success'))
@@ -238,39 +352,63 @@ class GeneralSetting extends Page implements HasActions, HasForms
     public function saveProfile(): void
     {
         $this->validate([
-            'profile.email' => 'required|email',
-            'profile.timezone' => 'required',
-            'profile.locale' => 'required',
-            'profile.password' => 'nullable|confirmed',
-            // 'data.photo' => 'required',
+            'profile.name' => ['nullable', 'string', 'max:255'],
+            'profile.email' => ['required', 'email', 'unique:users,email,'.auth()->id()],
+            'profile.timezone' => ['required'],
+            'profile.locale' => ['required'],
+            'profile.default_company_id' => [
+                'nullable',
+                Rule::in(auth()->user()->companies()->pluck('companies.id')->all()),
+            ],
+            'profile.password' => ['nullable', 'confirmed', Password::default()],
         ]);
+
+        $data = $this->profile;
+        $password = $data['password'] ?? null;
+        $photo = $data['photo'] ?? null;
+        $photo = is_array($photo) ? (array_values($photo)[0] ?? null) : $photo;
+        $defaultCompanyId = filled($data['default_company_id'] ?? null)
+            ? (int) $data['default_company_id']
+            : null;
+
+        unset($data['password'], $data['password_confirmation'], $data['photo'], $data['photo_original_name'], $data['default_company_id']);
+
+        $uploadedFileId = $photo instanceof TemporaryUploadedFile
+            ? $this->storeAsUploadedFile($photo)
+            : null;
 
         /** @var User $user */
         $user = auth()->user();
-        $profile = $user->profile;
-        $data = $this->form->getState()['profile'] ?? $this->profile;
-        $photoUrl = feature('edit-profile')
-            ? $this->resolvePhotoUrl($data['photo'] ?? null, $data['photo_original_name'] ?? null)
-            : $profile->photo;
 
-        $user->update(Arr::except(Arr::only($data, [
-            'name',
-            'email',
-            'password',
-        ]), [
-            'password_confirmation',
-        ]));
+        DB::transaction(function () use ($user, $data, $password, $photo, $uploadedFileId, $defaultCompanyId) {
+            $user->fill(Arr::only($data, ['name', 'email']));
+            $user->default_company_id = $defaultCompanyId;
+            if (filled($password)) {
+                $user->password = Hash::make($password);
+            }
+            $user->save();
 
-        $profile->update(Arr::only($data, [
-            'phone',
-            'address',
-            'locale',
-            'timezone',
-        ]));
+            /** @var Profile $profile */
+            $profile = $user->profile()->updateOrCreate([], Arr::except($data, ['name', 'email']));
 
-        if (feature('edit-profile')) {
-            $this->syncPhoto($profile, $photoUrl);
-        }
+            if (! feature('edit-profile')) {
+                return;
+            }
+
+            $tmpFile = $uploadedFileId ? UploadedFile::find($uploadedFileId) : null;
+
+            if ($tmpFile) {
+                if ($tmpFile->relative_path !== $profile->photo) {
+                    $profile->update([
+                        'photo' => $tmpFile->moveToPublic('profile', $profile->photo ?: null),
+                    ]);
+                }
+            } elseif ($photo === null && $profile->photo) {
+                $this->deletePhoto($profile);
+            }
+        });
+
+        $user->unsetRelation('profile');
 
         Notification::make()
             ->title(__('Success'))
@@ -280,62 +418,9 @@ class GeneralSetting extends Page implements HasActions, HasForms
         $this->mount();
     }
 
-    private function resolvePhotoUrl(array|string|null $state, string|array|null $originalName = null): ?string
+    private function formatExistingFileUploadState(?string $photo): array
     {
-        if (blank($state)) {
-            return null;
-        }
-
-        $files = is_array($state) ? array_values(array_filter($state)) : [$state];
-
-        foreach (array_reverse($files) as $file) {
-            if ($file instanceof TemporaryUploadedFile) {
-                $path = $file->store('profile', 'public');
-
-                return Storage::disk('public')->url($path);
-            }
-
-            if (! is_string($file) || $file === '') {
-                continue;
-            }
-
-            if (Str::startsWith($file, ['http://', 'https://'])) {
-                return $file;
-            }
-
-            $path = ltrim((string) Str::of($file)->after('/storage/'), '/');
-
-            if ($path !== '' && Storage::disk('public')->exists($path)) {
-                $url = Storage::disk('public')->url($path);
-
-                if (! UploadedFile::where('url', $url)->exists()) {
-                    UploadedFile::create([
-                        'name' => Str::of($path)->replace('profile/', ''),
-                        'original_name' => $this->resolveStoredPhotoName($originalName, $path),
-                        'url' => $url,
-                        'mime_type' => Storage::disk('public')->mimeType($path),
-                        'extension' => File::extension($path),
-                        'size' => Storage::disk('public')->size($path),
-                        'disk' => 'public',
-                        'path' => Storage::disk('public')->path($path),
-                    ]);
-                }
-
-                return $url;
-            }
-        }
-
-        return null;
-    }
-
-    private function extractStoragePath(?string $url): ?string
-    {
-        return StoredFileUrl::extractPublicPath($url);
-    }
-
-    private function formatExistingFileUploadState(?string $url): array
-    {
-        $path = $this->extractStoragePath($url);
+        $path = StoredFileUrl::extractPublicPath($photo);
 
         if (blank($path)) {
             return [];
@@ -346,85 +431,33 @@ class GeneralSetting extends Page implements HasActions, HasForms
         ];
     }
 
-    private function resolveStoredPhotoName(string|array|null $originalName, ?string $fallbackPath = null): ?string
+    private function findUploadedFileOriginalName(?string $photo): ?string
     {
-        if (is_array($originalName)) {
-            $originalName = Arr::first($originalName);
-        }
-
-        if (filled($originalName)) {
-            return $originalName;
-        }
-
-        if (blank($fallbackPath)) {
+        if (blank($photo) || StoredFileUrl::isTemporaryUploadPath($photo)) {
             return null;
         }
 
-        $path = $this->extractStoragePath($fallbackPath) ?? $fallbackPath;
-
-        return basename($path);
+        return UploadedFile::query()
+            ->where(function ($query) use ($photo) {
+                $query->where('relative_path', $photo)->orWhere('url', $photo);
+            })
+            ->value('original_name');
     }
 
-    private function findUploadedFileOriginalName(?string $url): ?string
+    private function deletePhoto(Profile $profile): void
     {
-        if (blank($url) || StoredFileUrl::isTemporaryUploadPath($url)) {
-            return null;
-        }
+        $tmpFile = UploadedFile::where('relative_path', $profile->photo)->first()
+            ?? UploadedFile::where('url', $profile->photo)->first();
 
-        return UploadedFile::where('url', $url)->value('original_name');
-    }
-
-    private function syncPhoto(About|Profile $record, ?string $photoUrl): void
-    {
-        if ($photoUrl === $record->photo) {
-            return;
-        }
-
-        if (blank($photoUrl)) {
-            $this->deletePhoto($record->photo);
-
-            if ($record->photo !== null) {
-                $record->update([
-                    'photo' => null,
-                ]);
-            }
-
-            return;
-        }
-
-        /** @var UploadedFile|null $tmpFile */
-        $tmpFile = UploadedFile::where('url', $photoUrl)->first();
-
-        if ($tmpFile?->disk === 'tmp') {
-            $photoUrl = $tmpFile->moveToPuplic('profile', $record->photo ? Str::of($record->photo)->after('profile/') : null);
+        if ($tmpFile) {
+            $tmpFile->deleteFromPublic('profile');
         } else {
-            $this->deletePhoto($record->photo);
+            $disk = Storage::disk(config('filesystems.upload_disk'));
+            if ($disk->exists($profile->photo)) {
+                $disk->delete($profile->photo);
+            }
         }
 
-        $record->update([
-            'photo' => $photoUrl,
-        ]);
-    }
-
-    private function deletePhoto(?string $photoUrl): void
-    {
-        if (blank($photoUrl)) {
-            return;
-        }
-
-        /** @var UploadedFile|null $uploadedFile */
-        $uploadedFile = UploadedFile::where('url', $photoUrl)->first();
-
-        if ($uploadedFile) {
-            $uploadedFile->deleteFromPublic('profile');
-
-            return;
-        }
-
-        $path = ltrim((string) Str::of(parse_url($photoUrl, PHP_URL_PATH) ?? '')->after('/storage/'), '/');
-
-        if ($path !== '' && Storage::disk('public')->exists($path)) {
-            Storage::disk('public')->delete($path);
-        }
+        $profile->update(['photo' => null]);
     }
 }

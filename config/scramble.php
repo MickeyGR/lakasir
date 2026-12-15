@@ -132,7 +132,5 @@ return [
         RestrictedDocsAccess::class,
     ],
 
-
-
     'extensions' => [],
 ];

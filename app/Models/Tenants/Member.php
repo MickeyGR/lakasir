@@ -2,18 +2,19 @@
 
 namespace App\Models\Tenants;
 
+use App\Traits\BelongsToCompany;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
-use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Database\Eloquent\Relations\HasMany;
-use Laravel\Sanctum\HasApiTokens;
+use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Laravel\Sanctum\HasApiTokens;
 
 /**
  * @mixin IdeHelperMember
  */
 class Member extends Authenticatable
 {
-    use HasFactory, HasApiTokens, Notifiable;
+    use BelongsToCompany, HasApiTokens, HasFactory, Notifiable;
 
     protected $guarded = ['id'];
 
@@ -25,5 +26,10 @@ class Member extends Authenticatable
     public function receivables(): HasMany
     {
         return $this->hasMany(Receivable::class);
+    }
+
+    public function sellings(): HasMany
+    {
+        return $this->hasMany(Selling::class);
     }
 }

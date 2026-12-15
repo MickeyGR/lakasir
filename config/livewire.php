@@ -1,6 +1,6 @@
 <?php
 
-use Stancl\Tenancy\Middleware\InitializeTenancyByDomain;
+use App\Http\Middleware\IdentifyCompany;
 
 return [
 
@@ -86,7 +86,7 @@ return [
     'middleware_group' => [
         'web',
         'universal',
-        InitializeTenancyByDomain::class,
+        IdentifyCompany::class,
     ],
 
     /*

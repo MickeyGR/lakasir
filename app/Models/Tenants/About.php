@@ -2,10 +2,10 @@
 
 namespace App\Models\Tenants;
 
-use App\Support\Filament\FileUploadPreviewResolver;
+use App\Filament\Tenant\Resources\Traits\HasUploadFileField;
+use App\Traits\BelongsToCompany;
 use Filament\Forms\Components\Actions;
 use Filament\Forms\Components\Actions\Action;
-use Filament\Forms\Components\BaseFileUpload;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
@@ -19,7 +19,8 @@ use Illuminate\Database\Eloquent\Model;
  */
 class About extends Model
 {
-    use HasFactory;
+    use BelongsToCompany, HasFactory,
+        HasUploadFileField;
 
     protected $guarded = ['id'];
 
@@ -45,8 +46,7 @@ class About extends Model
                 ->live()
                 ->required(),
             TextInput::make('other_business_type')
-                ->label('Other (specify)')
-                ->translateLabel()
+                ->label('Lainnya')
                 ->visible(fn (Get $get): bool => $get('business_type') == 'other')
                 ->required(fn (Get $get): bool => $get('business_type') == 'other')
                 ->string(),
@@ -70,14 +70,18 @@ class About extends Model
                 ->label('LinkedIn')
                 ->translateLabel(),
             FileUpload::make('photo')
-                ->disk('public')
+                ->disk(config('filesystems.upload_disk'))
                 ->directory('profile')
                 ->storeFileNamesIn('photo_original_name')
-                ->getUploadedFileUsing(fn (BaseFileUpload $component, string $file, string|array|null $storedFileNames): ?array => FileUploadPreviewResolver::resolve($component, $file, $storedFileNames))
                 ->imageResizeMode('cover')
                 ->imageCropAspectRatio('1:1')
                 ->imageEditor()
                 ->image()
+                ->getUploadedFileUsing(function ($file, string|array|null $storedFileNames, $component) {
+                    $static = new static;
+
+                    return $static->getUploadedFileUsing($component, $file, $storedFileNames);
+                })
                 ->imageEditorMode(2)
                 ->translateLabel(),
             Actions::make([

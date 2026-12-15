@@ -3,6 +3,7 @@
 namespace App\Support\Filament;
 
 use Filament\Forms\Components\BaseFileUpload;
+use Illuminate\Contracts\Filesystem\Filesystem;
 use League\Flysystem\UnableToCheckFileExistence;
 use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 
@@ -14,7 +15,7 @@ class FileUploadPreviewResolver
             return self::resolveTemporaryUpload($temporaryFileName);
         }
 
-        /** @var \Illuminate\Contracts\Filesystem\Filesystem $storage */
+        /** @var Filesystem $storage */
         $storage = $component->getDisk();
         $shouldFetchFileInformation = $component->shouldFetchFileInformation();
         $path = parse_url($file, PHP_URL_PATH) ?: $file;

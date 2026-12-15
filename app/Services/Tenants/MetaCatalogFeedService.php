@@ -2,14 +2,17 @@
 
 namespace App\Services\Tenants;
 
+use App\Models\Company;
 use App\Models\Tenants\About;
 use App\Models\Tenants\Category;
 use App\Models\Tenants\Product;
+use App\Models\Tenants\ProductImage;
 use App\Models\Tenants\Setting;
 use App\Support\Storage\StoredFileUrl;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -41,7 +44,7 @@ class MetaCatalogFeedService
 
         if ($baseUrl === null) {
             Log::error('Meta catalog feed skipped because storefront_public_base_url is missing.', [
-                'tenant_id' => tenant('id'),
+                'company_id' => Company::currentId(),
                 'host' => request()->getHost(),
             ]);
 
@@ -171,7 +174,7 @@ class MetaCatalogFeedService
 
         if ($images === []) {
             Log::warning('Meta catalog feed excluded storefront product without a valid public image.', [
-                'tenant_id' => tenant('id'),
+                'company_id' => Company::currentId(),
                 'product_id' => $product->getKey(),
                 'sku' => $product->sku,
             ]);
@@ -193,12 +196,20 @@ class MetaCatalogFeedService
             'image_link' => $images[0],
             'brand' => $this->resolveProductBrand($product, $context['brand']),
             'additional_image_link' => implode(',', array_slice($images, 1)),
-            'product_type' => $this->plainText($product->category?->name),
+            'product_type' => $this->plainText($this->categoryName($product)),
             'status' => 'active',
             'inventory' => $inventory,
             'fb_product_category' => '',
             'google_product_category' => '',
         ];
+    }
+
+    private function categoryName(Product $product): ?string
+    {
+        /** @var Category|null $category */
+        $category = $product->category;
+
+        return $category?->name;
     }
 
     private function resolveDescription(Product $product): string
@@ -240,7 +251,7 @@ class MetaCatalogFeedService
             $heroImages = Str::of($heroImages)->explode(',')->all();
         }
 
-        if ($heroImages instanceof \Illuminate\Support\Collection) {
+        if ($heroImages instanceof Collection) {
             $heroImages = $heroImages->all();
         }
 
@@ -252,6 +263,7 @@ class MetaCatalogFeedService
 
         if ($product->relationLoaded('images')) {
             foreach ($product->images as $image) {
+                /** @var ProductImage $image */
                 $candidates[] = $image->url ?: $image->name;
             }
         }

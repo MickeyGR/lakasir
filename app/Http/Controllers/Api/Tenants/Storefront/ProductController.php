@@ -5,9 +5,9 @@ namespace App\Http\Controllers\Api\Tenants\Storefront;
 use App\Filters\ComparisonFilter;
 use App\Http\Controllers\Controller;
 use App\Http\Filters\SearchFields;
+use App\Http\Requests\Tenants\Storefront\ProductIndexRequest;
 use App\Http\Resources\ProductCollection;
 use App\Models\Tenants\Product;
-use App\Http\Requests\Tenants\Storefront\ProductIndexRequest;
 use Spatie\QueryBuilder\AllowedFilter;
 use Spatie\QueryBuilder\QueryBuilder;
 
@@ -17,9 +17,11 @@ class ProductController extends Controller
      * Get list of products for storefront
      *
      * @summary List visible products
+     *
      * @operationId storefront.products.index
+     *
      * @tags Storefront
-     * 
+     *
      * @queryParam page integer Page number for pagination. Example: 1
      * @queryParam per_page integer Items per page (default: 15). Example: 20
      * @queryParam sort string Sort by field. Prefix with - for descending. Allowed: name, selling_price, created_at. Example: -selling_price
@@ -36,7 +38,7 @@ class ProductController extends Controller
      * @queryParam filter[stock-ne] integer Filter stock not equal to. Example: 0
      * @queryParam filter[global] string Search across name, SKU, and barcode. Example: LAP-001
      * @queryParam include string Include relations (comma separated). Allowed: category,images. Example: category,images
-     * 
+     *
      * @response array{
      *   success: true,
      *   data: array{
@@ -92,11 +94,13 @@ class ProductController extends Controller
      * Show a product details
      *
      * @summary Get product details
+     *
      * @operationId storefront.products.show
+     *
      * @tags Storefront
-     * 
+     *
      * @urlParam id integer required Product ID. Example: 101
-     * 
+     *
      * @response array{
      *   success: true,
      *   data: array{
@@ -119,7 +123,6 @@ class ProductController extends Controller
      *   },
      *   message: ?string
      * }
-     * 
      * @response 404 {"success":false,"message":"Product not found"}
      */
     public function show(int $id)

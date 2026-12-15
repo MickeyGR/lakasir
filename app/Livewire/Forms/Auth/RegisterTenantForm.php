@@ -2,7 +2,6 @@
 
 namespace App\Livewire\Forms\Auth;
 
-use App\Rules\Domain;
 use App\Services\RegisterTenant;
 use Filament\Forms\Components\Actions\Action;
 use Filament\Forms\Components\Select;
@@ -14,12 +13,15 @@ use Filament\Forms\Form;
 use Filament\Forms\Get;
 use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\HtmlString;
-use Illuminate\Validation\ValidationException;
 use Illuminate\Validation\Rules\Password;
+use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Layout;
 use Livewire\Component;
 use Throwable;
 
+/**
+ * @property-read Form $form
+ */
 #[Layout('livewire.components.layouts.guest')]
 class RegisterTenantForm extends Component implements HasForms
 {
@@ -41,7 +43,7 @@ class RegisterTenantForm extends Component implements HasForms
                             TextInput::make('email')
                                 ->label(__('Email'))
                                 ->email()
-                                ->rules('unique:tenant_users,email')
+                                ->rules('unique:users,email')
                                 ->required(),
                             TextInput::make('password')
                                 ->password()
@@ -85,8 +87,8 @@ class RegisterTenantForm extends Component implements HasForms
                         ->schema([
                             TextInput::make('domain')
                                 ->label('Domain')
-                                ->rules(['unique:tenants,id', new Domain])
-                                ->suffix('.'.config('tenancy.central_domains')[0]),
+                                ->rules(['required', 'string', 'max:63', 'regex:/^[a-z0-9]([a-z0-9-]*[a-z0-9])?$/i'])
+                                ->suffix('.'.$this->centralDomain()),
                         ])
                         ->icon('heroicon-o-globe-alt'),
                 ])
@@ -122,7 +124,7 @@ class RegisterTenantForm extends Component implements HasForms
         $data = $this->form->getState();
         $data = array_merge($data, [
             'name' => strtolower($data['domain']),
-            'domain' => strtolower($data['domain'].'.'.config('tenancy.central_domains')[0]),
+            'domain' => strtolower($data['domain'].'.'.$this->centralDomain()),
         ]);
 
         try {
@@ -143,9 +145,20 @@ class RegisterTenantForm extends Component implements HasForms
             ]);
         }
 
-        $securedDomain = 'https://'.$tenant->domains->first()->domain;
+        $securedDomain = 'https://'.$tenant->domain;
 
         redirect()->to($securedDomain, secure: true);
+    }
+
+    private function centralDomain(): string
+    {
+        $configured = config('app.central_domain');
+
+        if (filled($configured)) {
+            return trim((string) $configured, '.');
+        }
+
+        return parse_url(config('app.url'), PHP_URL_HOST) ?: 'localhost';
     }
 
     public function render()

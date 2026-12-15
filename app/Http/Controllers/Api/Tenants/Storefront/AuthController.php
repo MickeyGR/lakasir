@@ -14,9 +14,11 @@ class AuthController extends Controller
      * Register a new customer
      *
      * @summary Register a new customer
+     *
      * @operationId storefront.auth.register
+     *
      * @tags Auth
-     * 
+     *
      * @response 201 array{
      *   success: true,
      *   message: "User registered successfully",
@@ -31,7 +33,6 @@ class AuthController extends Controller
      *     updated_at: string
      *   }
      * }
-     * 
      * @response 422 {"message":"The given data was invalid.","errors":{"email":["The email has already been taken."]}}
      */
     public function register(Request $request)
@@ -40,7 +41,7 @@ class AuthController extends Controller
             'name' => 'required|string|max:255',
             'email' => 'required|string|email|max:255|unique:members',
             'password' => 'required|string|min:8',
-            'phone' => 'nullable|string'
+            'phone' => 'nullable|string',
         ]);
 
         $member = Member::create([
@@ -48,7 +49,7 @@ class AuthController extends Controller
             'email' => $request->email,
             'password' => Hash::make($request->password),
             'phone' => $request->phone,
-            'code' => 'CUS-' . time(), // Simple code generation, can be improved
+            'code' => 'CUS-'.time(), // Simple code generation, can be improved
         ]);
 
         $token = $member->createToken('storefront', ['customer'])->plainTextToken;
@@ -57,7 +58,7 @@ class AuthController extends Controller
             'success' => true,
             'message' => 'User registered successfully',
             'token' => $token,
-            'user' => $member
+            'user' => $member,
         ], 201);
     }
 
@@ -65,9 +66,11 @@ class AuthController extends Controller
      * Login customer
      *
      * @summary Login customer
+     *
      * @operationId storefront.auth.login
+     *
      * @tags Auth
-     * 
+     *
      * @response array{
      *   success: true,
      *   message: "Login successful",
@@ -82,7 +85,6 @@ class AuthController extends Controller
      *     updated_at: string
      *   }
      * }
-     * 
      * @response 422 {"message":"The given data was invalid.","errors":{"email":["Las credenciales proporcionadas son incorrectas."]}}
      */
     public function login(Request $request)
@@ -106,7 +108,7 @@ class AuthController extends Controller
             'success' => true,
             'message' => 'Login successful',
             'token' => $token,
-            'user' => $member
+            'user' => $member,
         ]);
     }
 
@@ -114,9 +116,11 @@ class AuthController extends Controller
      * Get authenticated customer profile
      *
      * @summary Get authenticated customer profile
+     *
      * @operationId storefront.auth.me
+     *
      * @tags Auth
-     * 
+     *
      * @response array{
      *   success: true,
      *   data: array{
@@ -129,14 +133,13 @@ class AuthController extends Controller
      *     updated_at: string
      *   }
      * }
-     * 
      * @response 401 {"message":"Unauthenticated."}
      */
     public function me(Request $request)
     {
         return response()->json([
             'success' => true,
-            'data' => $request->user()
+            'data' => $request->user(),
         ]);
     }
 
@@ -144,9 +147,11 @@ class AuthController extends Controller
      * Logout customer
      *
      * @summary Logout customer
+     *
      * @operationId storefront.auth.logout
+     *
      * @tags Auth
-     * 
+     *
      * @response array{success: true, message: "Logged out"}
      * @response 401 {"message":"Unauthenticated."}
      */
@@ -156,7 +161,7 @@ class AuthController extends Controller
 
         return response()->json([
             'success' => true,
-            'message' => 'Logged out'
+            'message' => 'Logged out',
         ]);
     }
 }

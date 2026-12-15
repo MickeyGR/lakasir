@@ -12,6 +12,10 @@
 /packages
 /public/build/manifest.json
 public/build
+/dist
+
+# Production env (never commit real .env)
+.env.production
 tags
 .env
 .env.backup
@@ -26,3 +30,24 @@ _ide_helper.php
 .phpunit.cache/test-results
 .herd.yml
 .env.dockerlocal
+tasks/
+# Local working docs: plan/task index (README.md) + detailed plans
+/docs/plan/
+.mcp.json
+opencode.json
+.env.before_lerd
+.lerd.yaml
+
+# Local tooling and scratch files (not part of the project)
+.agents/
+.claude/
+.github/copilot-instructions.md
+# Database dumps and backups dropped in the project root
+/*.sql
+docker-compose.yml.bak
+modules-*-backup-*.json
+
+# Per-machine test env (was tracked with another machine's DB values)
+.env.testing
+.memory/
+.playwright-mcp/

@@ -2,59 +2,42 @@
 
 namespace App\Console\Commands;
 
+use App\Models\Company;
 use App\Services\Tenants\WipeMediaReferencesService;
-use App\Tenant;
 use Illuminate\Console\Command;
 
 class WipeTenantMediaReferences extends Command
 {
     protected $signature = 'app:wipe-tenant-media-refs
-        {tenant_ids?* : Tenant IDs to clean}
-        {--all : Clean all tenants}';
+        {company_ids?* : Company IDs to clean}
+        {--all : Clean all companies}';
 
-    protected $description = 'Remove all tenant database references to uploaded files and images';
+    protected $description = 'Remove all company database references to uploaded files and images';
 
     public function handle(WipeMediaReferencesService $service): int
     {
-        $tenants = $this->resolveTenants();
+        $companies = $this->option('all')
+            ? Company::query()->get()
+            : Company::query()->whereIn('id', collect($this->argument('company_ids'))->filter()->values())->get();
 
-        if ($tenants->isEmpty()) {
-            $this->error('No tenant was selected.');
+        if ($companies->isEmpty()) {
+            $this->error('No company was selected.');
 
             return self::FAILURE;
         }
 
-        foreach ($tenants as $tenant) {
-            $this->line("Cleaning media references for tenant [{$tenant->getTenantKey()}]...");
+        foreach ($companies as $company) {
+            $this->line("Cleaning media references for company [{$company->id}]...");
 
-            $results = $tenant->run(fn () => $service->handle());
+            $results = $service->handle($company->id);
 
             foreach ($results as $label => $count) {
                 $this->line("  - {$label}: {$count}");
             }
         }
 
-        $this->info('Tenant media references wiped.');
+        $this->info('Company media references wiped.');
 
         return self::SUCCESS;
-    }
-
-    private function resolveTenants()
-    {
-        if ($this->option('all')) {
-            return Tenant::query()->get();
-        }
-
-        $tenantIds = collect($this->argument('tenant_ids'))
-            ->filter()
-            ->values();
-
-        if ($tenantIds->isEmpty()) {
-            return collect();
-        }
-
-        return Tenant::query()
-            ->whereIn('id', $tenantIds)
-            ->get();
     }
 }

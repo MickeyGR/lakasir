@@ -2,10 +2,10 @@
 
 namespace App\Models\Tenants;
 
-use App\Support\Filament\FileUploadPreviewResolver;
+use App\Filament\Tenant\Resources\Traits\HasUploadFileField;
+use App\Traits\BelongsToCompany;
 use Filament\Forms\Components\Actions;
 use Filament\Forms\Components\Actions\Action;
-use Filament\Forms\Components\BaseFileUpload;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
@@ -22,7 +22,8 @@ use Tapp\FilamentTimezoneField\Forms\Components\TimezoneSelect;
  */
 class Profile extends Model
 {
-    use HasFactory;
+    use BelongsToCompany, HasFactory,
+        HasUploadFileField;
 
     protected $fillable = [
         'phone',
@@ -39,7 +40,9 @@ class Profile extends Model
 
     public static function get(array $key = ['*']): Profile
     {
-        return Profile::select($key)->whereUserId(auth()->id())->first() ?? new Profile();
+        // once(): one query per request, however many prices the cashier grid
+        // renders (price_format() asks for the locale on every cell).
+        return once(fn () => Profile::select($key)->whereUserId(auth()->id())->first() ?? new Profile);
     }
 
     public static function form(): array
@@ -61,23 +64,27 @@ class Profile extends Model
                 ->searchable(),
             Select::make('locale')
                 ->label(__('Language'))
-                ->selectablePlaceholder(false)
                 ->options([
                     'id' => 'Bahasa Indonesia',
                     'en' => 'English',
                     'es' => 'Español',
                     'es_NI' => 'Español (Nicaragua)',
+                    'ar' => 'العربية',
                 ]),
             FileUpload::make('photo')
-                ->disk('public')
+                ->disk(config('filesystems.upload_disk'))
                 ->directory('profile')
                 ->storeFileNamesIn('photo_original_name')
-                ->getUploadedFileUsing(fn (BaseFileUpload $component, string $file, string|array|null $storedFileNames): ?array => FileUploadPreviewResolver::resolve($component, $file, $storedFileNames))
                 ->visible(feature('edit-profile'))
                 ->imageResizeMode('cover')
                 ->imageCropAspectRatio('1:1')
                 ->imageEditor()
                 ->image()
+                ->getUploadedFileUsing(function ($file, string|array|null $storedFileNames, $component) {
+                    $static = new static;
+
+                    return $static->getUploadedFileUsing($component, $file, $storedFileNames);
+                })
                 ->imageEditorMode(2)
                 ->translateLabel(),
             TextInput::make('password')

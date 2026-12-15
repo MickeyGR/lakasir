@@ -24,11 +24,14 @@ use App\Filament\Tenant\Pages\PurchasingReport;
 use App\Filament\Tenant\Pages\Report;
 use App\Filament\Tenant\Pages\SellingReport;
 use App\Filament\Tenant\Pages\TenantLogin;
+use App\Filament\Tenant\Resources\CashDrawerResource;
 use App\Filament\Tenant\Resources\CategoryResource;
+use App\Filament\Tenant\Resources\CompanyResource;
 use App\Filament\Tenant\Resources\MemberResource;
 use App\Filament\Tenant\Resources\PaymentMethodResource;
 use App\Filament\Tenant\Resources\PermissionResource;
 use App\Filament\Tenant\Resources\ProductResource;
+use App\Filament\Tenant\Resources\ProformaResource;
 use App\Filament\Tenant\Resources\PurchasingResource;
 use App\Filament\Tenant\Resources\ReceivableResource;
 use App\Filament\Tenant\Resources\RoleResource;
@@ -38,10 +41,11 @@ use App\Filament\Tenant\Resources\SupplierResource;
 use App\Filament\Tenant\Resources\TableResource;
 use App\Filament\Tenant\Resources\UserResource;
 use App\Filament\Tenant\Resources\VoucherResource;
+use App\Http\Middleware\IdentifyCompany;
 use App\Http\Middleware\LocalizationMiddleware;
+use App\Http\Middleware\SetCurrentCompany;
 use App\Models\Tenants\About;
-use App\Support\Storage\StoredFileUrl;
-use App\Tenant;
+use Filament\FontProviders\LocalFontProvider;
 use Filament\Forms\Components\DatePicker;
 use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\DisableBladeIconComponents;
@@ -64,14 +68,10 @@ use Illuminate\Foundation\Http\Middleware\VerifyCsrfToken;
 use Illuminate\Routing\Middleware\SubstituteBindings;
 use Illuminate\Session\Middleware\AuthenticateSession;
 use Illuminate\Session\Middleware\StartSession;
-use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Route;
-use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Illuminate\View\Middleware\ShareErrorsFromSession;
 use Illuminate\View\View;
-use Stancl\Tenancy\Bootstrappers\DatabaseTenancyBootstrapper;
-use App\Filament\Tenant\Resources\ProformaResource;
 
 class TenantPanelProvider extends PanelProvider
 {
@@ -90,14 +90,7 @@ class TenantPanelProvider extends PanelProvider
     {
         $panel = $this->configurePanel($panel);
 
-        if (! app()->runningInConsole()) {
-            $url = request()->getHost();
-            if ($this->isCentralDomainConfigured()) {
-                $this->initializeTenantPanel($panel, $url);
-            } else {
-                $this->initializeDefaultPanel($panel);
-            }
-        }
+        $this->configureBrand($panel);
 
         FilamentView::registerRenderHook(
             PanelsRenderHook::HEAD_END,
@@ -109,16 +102,16 @@ class TenantPanelProvider extends PanelProvider
             fn () => view('version-indicator')
         );
 
+        FilamentView::registerRenderHook(
+            PanelsRenderHook::TOPBAR_START,
+            fn (): View => view('filament.tenant.shop-switcher')
+        );
+
         if (app()->environment('demo')) {
-            $arraySupport = [
-                'https://saweria.co/sheenazien',
-                'https://trakteer.id/sheenazien8/tip',
-                'https://buymeacoffee.com/sheenazien8',
-            ];
             FilamentView::registerRenderHook(
                 PanelsRenderHook::BODY_START,
                 fn (): View => view('donation-banner', [
-                    'link' => Arr::random($arraySupport),
+                    'link' => 'https://trakteer.id/sheenazien8/tip',
                 ]),
             );
         }
@@ -131,18 +124,19 @@ class TenantPanelProvider extends PanelProvider
         $panel
             ->globalSearchKeyBindings(['command+k', 'ctrl+k'])
             ->sidebarFullyCollapsibleOnDesktop()
-            ->darkMode(true, false)
+            ->darkMode(config('app.dark_mode', true))
             ->databaseNotifications()
             ->id('tenant')
+            ->font('Figtree', provider: LocalFontProvider::class)
             ->viteTheme('resources/css/filament/tenant/theme.css')
             ->colors(['primary' => Color::hex('#FF6600')])
             ->assets([
                 Js::make('custom-javascript', resource_path('js/app.js')),
                 Js::make('printer', resource_path('js/printer.js')),
                 Js::make('indexeddb', resource_path('js/indexeddb.js')),
-                Js::make('html5-qrcode', 'https://unpkg.com/html5-qrcode')
+                Js::make('html5-qrcode', 'https://unpkg.com/html5-qrcode'),
             ])
-            ->favicon('/favicon.ico')
+            ->favicon(url('favicon.ico'))
             ->spa(config('app.spa_mode'))
             ->authGuard('web')
             ->path('/member')
@@ -152,6 +146,7 @@ class TenantPanelProvider extends PanelProvider
             ->discoverPages(in: app_path('Filament/Tenant/Pages'), for: 'App\\Filament\\Tenant\\Pages')
             ->discoverWidgets(in: app_path('Filament/Tenant/Widgets'), for: 'App\\Filament\\Tenant\\Widgets')
             ->middleware($this->getMiddleware())
+            ->persistentMiddleware([IdentifyCompany::class, SetCurrentCompany::class])
             ->authMiddleware([Authenticate::class])
             ->pages([
                 CartItem::class,
@@ -179,6 +174,7 @@ class TenantPanelProvider extends PanelProvider
             $this->generateNavigationItem(MemberResource::class, Member::class),
             $this->generateNavigationItem(PaymentMethodResource::class, PaymentMethod::class),
             $this->generateNavigationItem(ReceivableResource::class, Receivable::class),
+            $this->generateNavigationItem(CashDrawerResource::class),
         ];
     }
 
@@ -190,7 +186,7 @@ class TenantPanelProvider extends PanelProvider
                 $this->generateNavigationItem(StockOpnameResource::class, StockOpname::class),
                 $this->generateNavigationItem(ProductResource::class),
                 $this->generateNavigationItem(CategoryResource::class),
-                $this->generateNavigationItem(TableResource::class)->hidden(About::first() && About::first()->business_type != 'fnb'),
+                $this->generateNavigationItem(TableResource::class)->hidden($this->isNonFnbBusiness()),
             ]),
             NavigationGroup::make(__('User'))->items([
                 $this->generateNavigationItem(UserResource::class, User::class),
@@ -214,6 +210,7 @@ class TenantPanelProvider extends PanelProvider
             NavigationGroup::make(__('Setting'))->collapsible(false)->items([
                 $this->generateNavigationItem(GeneralSetting::class),
                 $this->generateNavigationItem(Printer::class),
+                $this->generateNavigationItem(CompanyResource::class),
             ]),
         ];
     }
@@ -230,62 +227,31 @@ class TenantPanelProvider extends PanelProvider
             SubstituteBindings::class,
             DisableBladeIconComponents::class,
             DispatchServingFilamentEvent::class,
+            IdentifyCompany::class,
+            SetCurrentCompany::class,
             LocalizationMiddleware::class,
         ];
     }
 
-    private function isCentralDomainConfigured(): bool
+    /**
+     * The sidebar names the product, not the shop: the shop is the switcher's
+     * job, and an About lookup here runs before the company is resolved, so it
+     * would show the previous shop's name for one request after a switch.
+     */
+    private function configureBrand(Panel $panel): void
     {
-        return config('tenancy.central_domains')[0] !== null;
+        $panel->brandName(config('app.name'));
     }
 
-    private function initializeTenantPanel(Panel $panel, string $url): void
+    private function isNonFnbBusiness(): bool
     {
-        // During first deploy, central tenancy tables may not exist yet.
-        // Avoid boot-time queries before migrations run.
-        if (! Schema::hasTable('tenants') || ! Schema::hasTable('domains')) {
-            return;
+        try {
+            $about = About::first();
+
+            return $about && $about->business_type !== 'fnb';
+        } catch (\Throwable) {
+            return false;
         }
-
-        $tenant = Tenant::whereHas('domains', fn ($query) => $query->where('domain', $url))->first();
-
-        if ($tenant) {
-            tenancy()->initialize($tenant->id);
-            $subdomain = $tenant->domains()->where('domain', $url)->first()?->domain;
-
-            $panel->domain($subdomain);
-            config(['cache.prefix' => $subdomain.'_']);
-
-            app(DatabaseTenancyBootstrapper::class)->bootstrap($tenant);
-
-            tenant()->run(fn () => $this->configureTenantBrand($panel));
-        } else {
-            if (in_array($url, config('tenancy.central_domains'))) {
-                return;
-            }
-            abort(404);
-        }
-    }
-
-    private function initializeDefaultPanel(Panel $panel): void
-    {
-        if (Schema::hasTable('abouts') && $about = About::first()) {
-            $panel->brandName($about->shop_name ?? 'Your Brand')
-                ->brandLogo($this->resolveBrandLogo($about->photo ?? null));
-        }
-    }
-
-    private function configureTenantBrand(Panel $panel): void
-    {
-        $about = About::first();
-
-        $panel->brandName($about->shop_name ?? 'Your Brand')
-            ->brandLogo($this->resolveBrandLogo($about->photo ?? null));
-    }
-
-    private function resolveBrandLogo(?string $url): ?string
-    {
-        return StoredFileUrl::toCurrentPublicUrl($url);
     }
 
     private function generateNavigationItem(string $resource, ?string $feature = null, ?array $activeWhen = []): NavigationItem

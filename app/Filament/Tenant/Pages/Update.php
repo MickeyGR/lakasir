@@ -4,6 +4,7 @@ namespace App\Filament\Tenant\Pages;
 
 use App\Jobs\RunAppUpdate;
 use App\Services\AppUpdateService;
+use App\Services\UpdateChecker;
 use Exception;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
@@ -14,6 +15,15 @@ class Update extends Page
     protected static ?string $navigationIcon = 'heroicon-o-document-text';
 
     protected static string $view = 'filament.tenant.pages.update';
+
+    public static function canAccess(): bool
+    {
+        if (config('app.hosted')) {
+            return false;
+        }
+
+        return can('can update app');
+    }
 
     protected static ?string $title = '';
 
@@ -31,7 +41,7 @@ class Update extends Page
 
     public function mount()
     {
-        $updateChecker = app(\App\Services\UpdateChecker::class);
+        $updateChecker = app(UpdateChecker::class);
 
         $this->currentVersion = $updateChecker->getCurrentVersion();
         $this->updateAvailable = $updateChecker->isUpdateAvailable();
@@ -42,12 +52,21 @@ class Update extends Page
 
     public function pollLogs()
     {
-        $key = "update:progress";
+        $key = 'update:progress';
         $this->updateLog = Cache::get($key, '');
     }
 
     public function updateApp()
     {
+        if (config('app.hosted')) {
+            Notification::make()
+                ->danger()
+                ->title(__('Updates are managed for you on this hosted shop'))
+                ->send();
+
+            return;
+        }
+
         if (! can('can update app')) {
             Notification::make()
                 ->danger()
@@ -58,7 +77,7 @@ class Update extends Page
         }
 
         try {
-            dispatch(new RunAppUpdate());
+            dispatch(new RunAppUpdate);
         } catch (Exception $e) {
             report($e);
 
@@ -88,6 +107,15 @@ class Update extends Page
 
     public function restoreApp(AppUpdateService $appUpdateService)
     {
+        if (config('app.hosted')) {
+            Notification::make()
+                ->danger()
+                ->title(__('Updates are managed for you on this hosted shop'))
+                ->send();
+
+            return;
+        }
+
         if (! can('can update app')) {
             Notification::make()
                 ->danger()

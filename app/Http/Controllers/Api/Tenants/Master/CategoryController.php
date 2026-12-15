@@ -24,7 +24,9 @@ class CategoryController extends Controller
 
     /**
      * @requestMediaType application/json
+     *
      * @body array{name: "Minuman"}
+     *
      * @response array{success: true, message: "success creating category"}
      */
     public function store(Request $request)
@@ -32,8 +34,8 @@ class CategoryController extends Controller
         $this->validate($request, [
             'name' => 'required',
         ]);
-        $category = new Category();
-        $category->fill($request->all());
+        $category = new Category;
+        $category->fill($request->only('name'));
         $category->save();
 
         return $this->buildResponse()
@@ -53,7 +55,7 @@ class CategoryController extends Controller
         $this->validate($request, [
             'name' => 'required',
         ]);
-        $category->fill($request->all());
+        $category->fill($request->only('name'));
         $category->update();
 
         return $this->buildResponse()

@@ -11,7 +11,9 @@ trait CartInteraction
 {
     private function validateStock(Product $product, $qty): bool
     {
-        if (! $product->is_non_stock && ($product->stocks()->sum("stock") < 0 || $product->stocks()->sum("stock") < $qty)) {
+        // One query for the number the grid already shows, not a fresh sum.
+        $available = $product->cartStockAvailable();
+        if (! $product->is_non_stock && ($available < 0 || $available < $qty)) {
             Notification::make()
                 ->title(__('Stock is out'))
                 ->danger()
@@ -32,12 +34,15 @@ trait CartInteraction
                 CartItem::whereProductId($product->getKey())
                     ->cashier()
                     ->first()
-                ->qty ?? 0
+                    ->qty ?? 0
             ) + 1;
         } else {
-            if (!$data['amount']) {
-                $this->deleteCart(CartItem::whereProductId($product->getKey())->first());
+            if (! $data['amount']) {
+                CartItem::whereProductId($product->getKey())
+                    ->cashier()
+                    ->delete();
                 $this->mount();
+
                 return;
             }
             $qty = $data['amount'];
@@ -118,7 +123,9 @@ trait CartInteraction
 
             return;
         }
-        $price = $cartItem->product->selling_price * ((int) $value);
+        /** @var Product|null $product */
+        $product = $cartItem->product;
+        $price = (float) $product?->selling_price * ((int) $value);
         $cartItem->fill([
             'qty' => $value,
             'price' => $price,

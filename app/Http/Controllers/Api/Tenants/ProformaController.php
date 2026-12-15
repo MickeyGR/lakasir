@@ -10,9 +10,7 @@ use Illuminate\Support\Str;
 
 class ProformaController extends Controller
 {
-    public function __construct(private readonly ProformaService $service)
-    {
-    }
+    public function __construct(private readonly ProformaService $service) {}
 
     public function index()
     {

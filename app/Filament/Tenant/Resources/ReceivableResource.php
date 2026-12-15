@@ -30,7 +30,7 @@ class ReceivableResource extends Resource
 
     public static function table(Table $table): Table
     {
-        $self = new self();
+        $self = new self;
 
         return $table
             ->defaultSort('created_at', 'desc')
@@ -66,8 +66,8 @@ class ReceivableResource extends Resource
                         __('Paid off') => 'success',
                     })
                     ->icon(fn (string $state): string => match ($state) {
-                        __('Paid off') => 'heroicon-o-check-circle',
-                        __('Unpaid') => 'heroicon-o-exclamation-circle',
+                        __('Paid off') => 'heroicon-s-check-circle',
+                        __('Unpaid') => 'heroicon-s-exclamation-circle',
                     })
                     ->color(fn (string $state): string => match ($state) {
                         __('Unpaid') => 'danger',
@@ -103,12 +103,10 @@ class ReceivableResource extends Resource
                 ->translateLabel(),
             TextEntry::make('total_receivable')
                 ->translateLabel()
-                ->money(Setting::get('currency', 'IDR'))
-,
+                ->money(Setting::get('currency', 'IDR')),
             TextEntry::make('rest_receivable')
                 ->translateLabel()
-                ->money(Setting::get('currency', 'IDR'))
-,
+                ->money(Setting::get('currency', 'IDR')),
             TextEntry::make('due_date')
                 ->translateLabel()
                 ->date(),
@@ -133,8 +131,8 @@ class ReceivableResource extends Resource
                     __('Paid off') => 'success',
                 })
                 ->icon(fn (string $state): string => match ($state) {
-                    __('Paid off') => 'heroicon-o-check-circle',
-                    __('Unpaid') => 'heroicon-o-exclamation-circle',
+                    __('Paid off') => 'heroicon-s-check-circle',
+                    __('Unpaid') => 'heroicon-s-exclamation-circle',
                 }),
         ]);
 

@@ -2,19 +2,27 @@
 
 namespace App\Providers;
 
+use App\Models\Company;
 use App\Models\Tenants\User;
+use App\Services\Tenants\CheckoutProducts;
+use Barryvdh\LaravelIdeHelper\IdeHelperServiceProvider;
 use Dedoc\Scramble\Scramble;
 use Dedoc\Scramble\Support\Generator\OpenApi;
 use Dedoc\Scramble\Support\Generator\RequestBodyObject;
 use Dedoc\Scramble\Support\Generator\Response;
 use Dedoc\Scramble\Support\Generator\Schema;
-use Dedoc\Scramble\Support\Generator\SecurityScheme;
+use Dedoc\Scramble\Support\Generator\Types\ArrayType;
+use Dedoc\Scramble\Support\Generator\Types\BooleanType;
+use Dedoc\Scramble\Support\Generator\Types\IntegerType;
+use Dedoc\Scramble\Support\Generator\Types\NumberType;
 use Dedoc\Scramble\Support\Generator\Types\ObjectType;
+use Dedoc\Scramble\Support\Generator\Types\StringType;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Route;
 use Illuminate\Support\ServiceProvider;
+use Illuminate\Support\Str;
 use Laravel\Pennant\Feature;
 
 class AppServiceProvider extends ServiceProvider
@@ -26,15 +34,18 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register()
     {
-        // if ($this->app->isLocal()) {
-        //     // Registrar proveedores solo para el entorno local
-        //     $this->app->register(\Barryvdh\LaravelIdeHelper\IdeHelperServiceProvider::class);
-        //     // $this->app->register(\Barryvdh\Debugbar\ServiceProvider::class); // Si también usas Debugbar
-        // }
+        if ($publicPath = config('app.public_path')) {
+            $this->app->usePublicPath($publicPath);
+        }
+
         $this->app->bind(Authenticatable::class, User::class);
 
-        if ($this->app->environment('local', 'development') && class_exists(\Barryvdh\LaravelIdeHelper\IdeHelperServiceProvider::class)) {
-            $this->app->register(\Barryvdh\LaravelIdeHelper\IdeHelperServiceProvider::class);
+        // One product/price-unit cache per request: the checkout's rule, total
+        // calculation and detail writer all ask it for the same rows.
+        $this->app->scoped(CheckoutProducts::class);
+
+        if ($this->app->environment('local', 'development') && class_exists(IdeHelperServiceProvider::class)) {
+            $this->app->register(IdeHelperServiceProvider::class);
         }
     }
 
@@ -58,7 +69,7 @@ class AppServiceProvider extends ServiceProvider
             Scramble::registerJsonSpecificationRoute('docs/api.json');
 
             Scramble::routes(function (Route $route) {
-                return \Illuminate\Support\Str::startsWith($route->uri, 'api/');
+                return Str::startsWith($route->uri, 'api/');
             });
 
             Scramble::afterOpenApiGenerated(function (OpenApi $openApi) {
@@ -94,7 +105,7 @@ class AppServiceProvider extends ServiceProvider
                         continue;
                     }
 
-                    $schema = \Dedoc\Scramble\Support\Generator\Schema::fromType(
+                    $schema = Schema::fromType(
                         (new ObjectType)->example($loginExample)
                     );
 
@@ -270,18 +281,18 @@ class AppServiceProvider extends ServiceProvider
 
                         // Request body (mirroring PUT payload shape).
                         $requestType = (new ObjectType)
-                            ->addProperty('category', (new \Dedoc\Scramble\Support\Generator\Types\IntegerType)->example(1))
-                            ->addProperty('initial_price', (new \Dedoc\Scramble\Support\Generator\Types\NumberType)->example(9000000))
-                            ->addProperty('is_non_stock', (new \Dedoc\Scramble\Support\Generator\Types\BooleanType)->example(false))
-                            ->addProperty('show_in_storefront', (new \Dedoc\Scramble\Support\Generator\Types\BooleanType)->example(true))
-                            ->addProperty('name', (new \Dedoc\Scramble\Support\Generator\Types\StringType)->example('Laptop Pro 15'))
-                            ->addProperty('selling_price', (new \Dedoc\Scramble\Support\Generator\Types\NumberType)->example(12000000))
-                            ->addProperty('type', (new \Dedoc\Scramble\Support\Generator\Types\StringType)->enum(['product', 'service'])->example('product'))
-                            ->addProperty('barcode', (new \Dedoc\Scramble\Support\Generator\Types\StringType)->example('1234567890123')->nullable(true))
-                            ->addProperty('expired', (new \Dedoc\Scramble\Support\Generator\Types\StringType)->example('2026-12-31T00:00:00Z')->nullable(true))
-                            ->addProperty('hero_images_url', (new \Dedoc\Scramble\Support\Generator\Types\StringType)->example('')->nullable(true))
-                            ->addProperty('sku', (new \Dedoc\Scramble\Support\Generator\Types\StringType)->example('LTP-001')->nullable(true))
-                            ->addProperty('stock', (new \Dedoc\Scramble\Support\Generator\Types\IntegerType)->example(10))
+                            ->addProperty('category', (new IntegerType)->example(1))
+                            ->addProperty('initial_price', (new NumberType)->example(9000000))
+                            ->addProperty('is_non_stock', (new BooleanType)->example(false))
+                            ->addProperty('show_in_storefront', (new BooleanType)->example(true))
+                            ->addProperty('name', (new StringType)->example('Laptop Pro 15'))
+                            ->addProperty('selling_price', (new NumberType)->example(12000000))
+                            ->addProperty('type', (new StringType)->enum(['product', 'service'])->example('product'))
+                            ->addProperty('barcode', (new StringType)->example('1234567890123')->nullable(true))
+                            ->addProperty('expired', (new StringType)->example('2026-12-31T00:00:00Z')->nullable(true))
+                            ->addProperty('hero_images_url', (new StringType)->example('')->nullable(true))
+                            ->addProperty('sku', (new StringType)->example('LTP-001')->nullable(true))
+                            ->addProperty('stock', (new IntegerType)->example(10))
                             ->setRequired(['category', 'initial_price', 'is_non_stock', 'name', 'selling_price', 'type']);
 
                         $operation->addRequestBodyObject(
@@ -394,18 +405,18 @@ class AppServiceProvider extends ServiceProvider
 
                         // Add request body example similar to POST.
                         $requestType = (new ObjectType)
-                            ->addProperty('category', (new \Dedoc\Scramble\Support\Generator\Types\IntegerType)->example(1))
-                            ->addProperty('initial_price', (new \Dedoc\Scramble\Support\Generator\Types\NumberType)->example(9000000))
-                            ->addProperty('is_non_stock', (new \Dedoc\Scramble\Support\Generator\Types\BooleanType)->example(false))
-                            ->addProperty('show_in_storefront', (new \Dedoc\Scramble\Support\Generator\Types\BooleanType)->example(true))
-                            ->addProperty('name', (new \Dedoc\Scramble\Support\Generator\Types\StringType)->example('Laptop Pro 15'))
-                            ->addProperty('selling_price', (new \Dedoc\Scramble\Support\Generator\Types\NumberType)->example(12500000))
-                            ->addProperty('type', (new \Dedoc\Scramble\Support\Generator\Types\StringType)->enum(['product', 'service'])->example('product'))
-                            ->addProperty('barcode', (new \Dedoc\Scramble\Support\Generator\Types\StringType)->example('1234567890123')->nullable(true))
-                            ->addProperty('expired', (new \Dedoc\Scramble\Support\Generator\Types\StringType)->example('2026-12-31T00:00:00Z')->nullable(true))
-                            ->addProperty('hero_images_url', (new \Dedoc\Scramble\Support\Generator\Types\StringType)->example('')->nullable(true))
-                            ->addProperty('sku', (new \Dedoc\Scramble\Support\Generator\Types\StringType)->example('LTP-001')->nullable(true))
-                            ->addProperty('stock', (new \Dedoc\Scramble\Support\Generator\Types\IntegerType)->example(7))
+                            ->addProperty('category', (new IntegerType)->example(1))
+                            ->addProperty('initial_price', (new NumberType)->example(9000000))
+                            ->addProperty('is_non_stock', (new BooleanType)->example(false))
+                            ->addProperty('show_in_storefront', (new BooleanType)->example(true))
+                            ->addProperty('name', (new StringType)->example('Laptop Pro 15'))
+                            ->addProperty('selling_price', (new NumberType)->example(12500000))
+                            ->addProperty('type', (new StringType)->enum(['product', 'service'])->example('product'))
+                            ->addProperty('barcode', (new StringType)->example('1234567890123')->nullable(true))
+                            ->addProperty('expired', (new StringType)->example('2026-12-31T00:00:00Z')->nullable(true))
+                            ->addProperty('hero_images_url', (new StringType)->example('')->nullable(true))
+                            ->addProperty('sku', (new StringType)->example('LTP-001')->nullable(true))
+                            ->addProperty('stock', (new IntegerType)->example(7))
                             ->setRequired(['category', 'initial_price', 'is_non_stock', 'name', 'selling_price', 'type']);
 
                         $operation->addRequestBodyObject(
@@ -700,20 +711,20 @@ class AppServiceProvider extends ServiceProvider
                     // POST create
                     if ($operation = $path->operations['post'] ?? null) {
                         $memberType = (new ObjectType)
-                            ->addProperty('id', new \Dedoc\Scramble\Support\Generator\Types\IntegerType)
-                            ->addProperty('name', (new \Dedoc\Scramble\Support\Generator\Types\StringType)->example('Maria Lopez'))
-                            ->addProperty('identity_type', (new \Dedoc\Scramble\Support\Generator\Types\StringType)->example('other'))
-                            ->addProperty('identity_number', (new \Dedoc\Scramble\Support\Generator\Types\StringType)->example('001-010101-0001X'))
-                            ->addProperty('joined_date', (new \Dedoc\Scramble\Support\Generator\Types\StringType)->example('2026-01-25 00:00:00'))
-                            ->addProperty('code', (new \Dedoc\Scramble\Support\Generator\Types\StringType)->example('CUS0002'))
-                            ->addProperty('address', (new \Dedoc\Scramble\Support\Generator\Types\StringType)->example('Residencial Las Colinas'))
-                            ->addProperty('email', (new \Dedoc\Scramble\Support\Generator\Types\StringType)->example('maria@example.com'))
-                            ->addProperty('created_at', (new \Dedoc\Scramble\Support\Generator\Types\StringType)->example('2026-01-25T02:02:29.000000Z'))
-                            ->addProperty('updated_at', (new \Dedoc\Scramble\Support\Generator\Types\StringType)->example('2026-01-25T02:02:29.000000Z'));
+                            ->addProperty('id', new IntegerType)
+                            ->addProperty('name', (new StringType)->example('Maria Lopez'))
+                            ->addProperty('identity_type', (new StringType)->example('other'))
+                            ->addProperty('identity_number', (new StringType)->example('001-010101-0001X'))
+                            ->addProperty('joined_date', (new StringType)->example('2026-01-25 00:00:00'))
+                            ->addProperty('code', (new StringType)->example('CUS0002'))
+                            ->addProperty('address', (new StringType)->example('Residencial Las Colinas'))
+                            ->addProperty('email', (new StringType)->example('maria@example.com'))
+                            ->addProperty('created_at', (new StringType)->example('2026-01-25T02:02:29.000000Z'))
+                            ->addProperty('updated_at', (new StringType)->example('2026-01-25T02:02:29.000000Z'));
 
                         $createdType = (new ObjectType)
-                            ->addProperty('success', (new \Dedoc\Scramble\Support\Generator\Types\BooleanType)->example(true))
-                            ->addProperty('data', (new \Dedoc\Scramble\Support\Generator\Types\ArrayType)
+                            ->addProperty('success', (new BooleanType)->example(true))
+                            ->addProperty('data', (new ArrayType)
                                 ->setItems($memberType)
                                 ->example([
                                     [
@@ -730,7 +741,7 @@ class AppServiceProvider extends ServiceProvider
                                     ],
                                 ])
                             )
-                            ->addProperty('message', (new \Dedoc\Scramble\Support\Generator\Types\StringType)->example('success creating items'))
+                            ->addProperty('message', (new StringType)->example('success creating items'))
                             ->setRequired(['success', 'data', 'message'])
                             ->example([
                                 'success' => true,
@@ -807,20 +818,20 @@ class AppServiceProvider extends ServiceProvider
 
                     if ($operation = $path->operations['put'] ?? null) {
                         $memberType = (new ObjectType)
-                            ->addProperty('id', new \Dedoc\Scramble\Support\Generator\Types\IntegerType)
-                            ->addProperty('name', (new \Dedoc\Scramble\Support\Generator\Types\StringType)->example('Maria Lopez'))
-                            ->addProperty('identity_type', (new \Dedoc\Scramble\Support\Generator\Types\StringType)->example('other'))
-                            ->addProperty('identity_number', (new \Dedoc\Scramble\Support\Generator\Types\StringType)->example('001-010101-0001X'))
-                            ->addProperty('joined_date', (new \Dedoc\Scramble\Support\Generator\Types\StringType)->example('2026-01-25 00:00:00'))
-                            ->addProperty('code', (new \Dedoc\Scramble\Support\Generator\Types\StringType)->example('CUS0002'))
-                            ->addProperty('address', (new \Dedoc\Scramble\Support\Generator\Types\StringType)->example('Residencial Las Colinas, Casa 12'))
-                            ->addProperty('email', (new \Dedoc\Scramble\Support\Generator\Types\StringType)->example('maria.lopez@example.com'))
-                            ->addProperty('created_at', (new \Dedoc\Scramble\Support\Generator\Types\StringType)->example('2026-01-25T02:02:29.000000Z'))
-                            ->addProperty('updated_at', (new \Dedoc\Scramble\Support\Generator\Types\StringType)->example('2026-01-25T02:05:00.000000Z'));
+                            ->addProperty('id', new IntegerType)
+                            ->addProperty('name', (new StringType)->example('Maria Lopez'))
+                            ->addProperty('identity_type', (new StringType)->example('other'))
+                            ->addProperty('identity_number', (new StringType)->example('001-010101-0001X'))
+                            ->addProperty('joined_date', (new StringType)->example('2026-01-25 00:00:00'))
+                            ->addProperty('code', (new StringType)->example('CUS0002'))
+                            ->addProperty('address', (new StringType)->example('Residencial Las Colinas, Casa 12'))
+                            ->addProperty('email', (new StringType)->example('maria.lopez@example.com'))
+                            ->addProperty('created_at', (new StringType)->example('2026-01-25T02:02:29.000000Z'))
+                            ->addProperty('updated_at', (new StringType)->example('2026-01-25T02:05:00.000000Z'));
 
                         $detailType = (new ObjectType)
-                            ->addProperty('success', (new \Dedoc\Scramble\Support\Generator\Types\BooleanType)->example(true))
-                            ->addProperty('data', (new \Dedoc\Scramble\Support\Generator\Types\ArrayType)
+                            ->addProperty('success', (new BooleanType)->example(true))
+                            ->addProperty('data', (new ArrayType)
                                 ->setItems($memberType)
                                 ->example([
                                     [
@@ -837,7 +848,7 @@ class AppServiceProvider extends ServiceProvider
                                     ],
                                 ])
                             )
-                            ->addProperty('message', (new \Dedoc\Scramble\Support\Generator\Types\StringType)->example('success updating items'))
+                            ->addProperty('message', (new StringType)->example('success updating items'))
                             ->setRequired(['success', 'data', 'message'])
                             ->example([
                                 'success' => true,
@@ -867,18 +878,18 @@ class AppServiceProvider extends ServiceProvider
 
                     if ($operation = $path->operations['delete'] ?? null) {
                         $memberType = (new ObjectType)
-                            ->addProperty('id', new \Dedoc\Scramble\Support\Generator\Types\IntegerType)
-                            ->addProperty('name', (new \Dedoc\Scramble\Support\Generator\Types\StringType)->example('Maria Lopez'));
+                            ->addProperty('id', new IntegerType)
+                            ->addProperty('name', (new StringType)->example('Maria Lopez'));
 
                         $deleteType = (new ObjectType)
-                            ->addProperty('success', (new \Dedoc\Scramble\Support\Generator\Types\BooleanType)->example(true))
-                            ->addProperty('data', (new \Dedoc\Scramble\Support\Generator\Types\ArrayType)
+                            ->addProperty('success', (new BooleanType)->example(true))
+                            ->addProperty('data', (new ArrayType)
                                 ->setItems($memberType)
                                 ->example([
                                     ['id' => 2, 'name' => 'Maria Lopez'],
                                 ])
                             )
-                            ->addProperty('message', (new \Dedoc\Scramble\Support\Generator\Types\StringType)->example('success deleting items'))
+                            ->addProperty('message', (new StringType)->example('success deleting items'))
                             ->setRequired(['success', 'data', 'message'])
                             ->example([
                                 'success' => true,
@@ -1111,16 +1122,16 @@ class AppServiceProvider extends ServiceProvider
                         $schema = Schema::fromType(
                             (new ObjectType)->example([
                                 'success' => true,
-                                    'data' => [
-                                        'id' => 7,
-                                        'member_id' => null,
-                                        'user_id' => 1,
-                                        'code' => 'SELL0007',
-                                        'payment_method_id' => 1,
-                                        'payed_money' => 21000000,
-                                        'money_changes' => 90000,
-                                        'total_price' => 20910000,
-                                        'grand_total_price' => 20500000,
+                                'data' => [
+                                    'id' => 7,
+                                    'member_id' => null,
+                                    'user_id' => 1,
+                                    'code' => 'SELL0007',
+                                    'payment_method_id' => 1,
+                                    'payed_money' => 21000000,
+                                    'money_changes' => 90000,
+                                    'total_price' => 20910000,
+                                    'grand_total_price' => 20500000,
                                     'total_cost' => 15500000,
                                     'discount' => 0,
                                     'discount_price' => 20910000,
@@ -1128,15 +1139,15 @@ class AppServiceProvider extends ServiceProvider
                                     'total_discount' => 0,
                                     'friend_price' => null,
                                     'tax' => '2',
-                                        'tax_price' => 410000,
-                                        'total_qty' => 2,
-                                        'note' => null,
-                                        'created_at' => '2026-01-25T03:01:13.000000Z',
-                                        'updated_at' => '2026-01-25T03:01:13.000000Z',
-                                        'member' => null,
-                                        'payment_method' => [
-                                            'id' => 1,
-                                            'name' => 'Cash',
+                                    'tax_price' => 410000,
+                                    'total_qty' => 2,
+                                    'note' => null,
+                                    'created_at' => '2026-01-25T03:01:13.000000Z',
+                                    'updated_at' => '2026-01-25T03:01:13.000000Z',
+                                    'member' => null,
+                                    'payment_method' => [
+                                        'id' => 1,
+                                        'name' => 'Cash',
                                         'is_cash' => true,
                                         'is_debit' => false,
                                         'is_credit' => false,
@@ -1147,90 +1158,90 @@ class AppServiceProvider extends ServiceProvider
                                         'created_at' => '2026-01-24T09:02:30.000000Z',
                                         'updated_at' => '2026-01-24T09:02:30.000000Z',
                                         'deleted_at' => null,
-                                        ],
-                                        'selling_details' => [
-                                            [
-                                                'id' => 9,
-                                                'selling_id' => 7,
-                                                'product_id' => 2,
-                                                'qty' => 1,
-                                                'cost' => 6500000,
-                                                'price' => 8500000,
-                                                'discount' => 0,
-                                                'discount_price' => 8500000,
-                                                'created_at' => '2026-01-25T03:01:13.000000Z',
-                                                'updated_at' => '2026-01-25T03:01:13.000000Z',
-                                                'product' => [
-                                                    'id' => 2,
-                                                    'name' => 'Laptop Air 13',
-                                                    'category' => [
-                                                        'id' => 1,
-                                                        'name' => 'UMUM',
-                                                        'created_at' => '2026-01-24T09:02:29.000000Z',
-                                                        'updated_at' => '2026-01-24T09:02:29.000000Z',
-                                                    ],
-                                                    'category_id' => 1,
-                                                    'initial_price' => 6500000,
-                                                    'selling_price' => 8500000,
-                                                    'type' => 'product',
-                                                    'unit' => 'PCS',
-                                                    'stock' => 21,
-                                                    'is_non_stock' => false,
-                                                    'hero_images' => [],
-                                                    'sku' => 'LTP-002',
-                                                    'barcode' => '9876543210000',
-                                                    'show' => 1,
-                                                    'show_in_storefront' => 1,
-                                            ],
-                                        ],
-                                            [
-                                                'id' => 10,
-                                                'selling_id' => 7,
-                                                'product_id' => 1,
-                                                'qty' => 1,
-                                                'cost' => 9000000,
-                                                'price' => 12000000,
-                                                'discount' => 0,
-                                                'discount_price' => 12000000,
-                                                'created_at' => '2026-01-25T03:01:13.000000Z',
-                                                'updated_at' => '2026-01-25T03:01:13.000000Z',
-                                                'product' => [
+                                    ],
+                                    'selling_details' => [
+                                        [
+                                            'id' => 9,
+                                            'selling_id' => 7,
+                                            'product_id' => 2,
+                                            'qty' => 1,
+                                            'cost' => 6500000,
+                                            'price' => 8500000,
+                                            'discount' => 0,
+                                            'discount_price' => 8500000,
+                                            'created_at' => '2026-01-25T03:01:13.000000Z',
+                                            'updated_at' => '2026-01-25T03:01:13.000000Z',
+                                            'product' => [
+                                                'id' => 2,
+                                                'name' => 'Laptop Air 13',
+                                                'category' => [
                                                     'id' => 1,
-                                                    'name' => 'Laptop Pro 15',
-                                                    'category' => [
-                                                        'id' => 1,
                                                     'name' => 'UMUM',
                                                     'created_at' => '2026-01-24T09:02:29.000000Z',
                                                     'updated_at' => '2026-01-24T09:02:29.000000Z',
                                                 ],
-                                                    'category_id' => 1,
-                                                    'initial_price' => 9000000,
-                                                    'selling_price' => 12000000,
-                                                    'type' => 'product',
-                                                    'unit' => 'PCS',
-                                                    'stock' => 6,
-                                                    'is_non_stock' => false,
-                                                    'hero_images' => [],
-                                                    'sku' => 'LTP-001',
-                                                    'barcode' => '1234567890123',
-                                                    'show' => 1,
-                                                    'show_in_storefront' => 1,
+                                                'category_id' => 1,
+                                                'initial_price' => 6500000,
+                                                'selling_price' => 8500000,
+                                                'type' => 'product',
+                                                'unit' => 'PCS',
+                                                'stock' => 21,
+                                                'is_non_stock' => false,
+                                                'hero_images' => [],
+                                                'sku' => 'LTP-002',
+                                                'barcode' => '9876543210000',
+                                                'show' => 1,
+                                                'show_in_storefront' => 1,
                                             ],
                                         ],
-                                        ],
-                                        'cashier' => [
-                                            'id' => 1,
-                                            'is_owner' => 1,
-                                            'name' => 'Mickey Gudiel',
-                                            'email' => 'mickeyanthonygudiel@gmail.com',
-                                            'email_verified_at' => null,
-                                            'created_at' => '2026-01-24T08:59:01.000000Z',
-                                            'updated_at' => '2026-01-25T02:48:43.000000Z',
-                                            'deleted_at' => null,
+                                        [
+                                            'id' => 10,
+                                            'selling_id' => 7,
+                                            'product_id' => 1,
+                                            'qty' => 1,
+                                            'cost' => 9000000,
+                                            'price' => 12000000,
+                                            'discount' => 0,
+                                            'discount_price' => 12000000,
+                                            'created_at' => '2026-01-25T03:01:13.000000Z',
+                                            'updated_at' => '2026-01-25T03:01:13.000000Z',
+                                            'product' => [
+                                                'id' => 1,
+                                                'name' => 'Laptop Pro 15',
+                                                'category' => [
+                                                    'id' => 1,
+                                                    'name' => 'UMUM',
+                                                    'created_at' => '2026-01-24T09:02:29.000000Z',
+                                                    'updated_at' => '2026-01-24T09:02:29.000000Z',
+                                                ],
+                                                'category_id' => 1,
+                                                'initial_price' => 9000000,
+                                                'selling_price' => 12000000,
+                                                'type' => 'product',
+                                                'unit' => 'PCS',
+                                                'stock' => 6,
+                                                'is_non_stock' => false,
+                                                'hero_images' => [],
+                                                'sku' => 'LTP-001',
+                                                'barcode' => '1234567890123',
+                                                'show' => 1,
+                                                'show_in_storefront' => 1,
+                                            ],
                                         ],
                                     ],
-                                    'message' => 'success create selling',
-                                ])
+                                    'cashier' => [
+                                        'id' => 1,
+                                        'is_owner' => 1,
+                                        'name' => 'Mickey Gudiel',
+                                        'email' => 'mickeyanthonygudiel@gmail.com',
+                                        'email_verified_at' => null,
+                                        'created_at' => '2026-01-24T08:59:01.000000Z',
+                                        'updated_at' => '2026-01-25T02:48:43.000000Z',
+                                        'deleted_at' => null,
+                                    ],
+                                ],
+                                'message' => 'success create selling',
+                            ])
                         );
 
                         $operation->responses = [
@@ -1247,17 +1258,17 @@ class AppServiceProvider extends ServiceProvider
                         ];
 
                         // Request body example.
-                        $productItemType = (new \Dedoc\Scramble\Support\Generator\Types\ObjectType)
-                            ->addProperty('product_id', (new \Dedoc\Scramble\Support\Generator\Types\IntegerType)->example(2))
-                            ->addProperty('qty', (new \Dedoc\Scramble\Support\Generator\Types\IntegerType)->example(1))
-                            ->addProperty('price', (new \Dedoc\Scramble\Support\Generator\Types\NumberType)->example(8500000))
-                            ->addProperty('discount_price', (new \Dedoc\Scramble\Support\Generator\Types\NumberType)->example(0));
+                        $productItemType = (new ObjectType)
+                            ->addProperty('product_id', (new IntegerType)->example(2))
+                            ->addProperty('qty', (new IntegerType)->example(1))
+                            ->addProperty('price', (new NumberType)->example(8500000))
+                            ->addProperty('discount_price', (new NumberType)->example(0));
 
                         $requestType = (new ObjectType)
-                            ->addProperty('payment_method_id', (new \Dedoc\Scramble\Support\Generator\Types\IntegerType)->example(1))
-                            ->addProperty('friend_price', (new \Dedoc\Scramble\Support\Generator\Types\BooleanType)->example(false))
-                            ->addProperty('payed_money', (new \Dedoc\Scramble\Support\Generator\Types\NumberType)->example(21000000))
-                            ->addProperty('products', (new \Dedoc\Scramble\Support\Generator\Types\ArrayType)
+                            ->addProperty('payment_method_id', (new IntegerType)->example(1))
+                            ->addProperty('friend_price', (new BooleanType)->example(false))
+                            ->addProperty('payed_money', (new NumberType)->example(21000000))
+                            ->addProperty('products', (new ArrayType)
                                 ->setItems($productItemType)
                                 ->example([
                                     ['product_id' => 2, 'qty' => 1, 'price' => 8500000, 'discount_price' => 0],
@@ -1386,20 +1397,20 @@ class AppServiceProvider extends ServiceProvider
 
                     if ($operation = $path->operations['post'] ?? null) {
                         $memberType = (new ObjectType)
-                            ->addProperty('id', new \Dedoc\Scramble\Support\Generator\Types\IntegerType)
-                            ->addProperty('name', (new \Dedoc\Scramble\Support\Generator\Types\StringType)->example('Maria Lopez'))
-                            ->addProperty('identity_type', (new \Dedoc\Scramble\Support\Generator\Types\StringType)->example('other'))
-                            ->addProperty('identity_number', (new \Dedoc\Scramble\Support\Generator\Types\StringType)->example('001-010101-0001X'))
-                            ->addProperty('joined_date', (new \Dedoc\Scramble\Support\Generator\Types\StringType)->example('2026-01-25 00:00:00'))
-                            ->addProperty('code', (new \Dedoc\Scramble\Support\Generator\Types\StringType)->example('CUS0002'))
-                            ->addProperty('address', (new \Dedoc\Scramble\Support\Generator\Types\StringType)->example('Residencial Las Colinas'))
-                            ->addProperty('email', (new \Dedoc\Scramble\Support\Generator\Types\StringType)->example('maria@example.com'))
-                            ->addProperty('created_at', (new \Dedoc\Scramble\Support\Generator\Types\StringType)->example('2026-01-25T02:02:29.000000Z'))
-                            ->addProperty('updated_at', (new \Dedoc\Scramble\Support\Generator\Types\StringType)->example('2026-01-25T02:02:29.000000Z'));
+                            ->addProperty('id', new IntegerType)
+                            ->addProperty('name', (new StringType)->example('Maria Lopez'))
+                            ->addProperty('identity_type', (new StringType)->example('other'))
+                            ->addProperty('identity_number', (new StringType)->example('001-010101-0001X'))
+                            ->addProperty('joined_date', (new StringType)->example('2026-01-25 00:00:00'))
+                            ->addProperty('code', (new StringType)->example('CUS0002'))
+                            ->addProperty('address', (new StringType)->example('Residencial Las Colinas'))
+                            ->addProperty('email', (new StringType)->example('maria@example.com'))
+                            ->addProperty('created_at', (new StringType)->example('2026-01-25T02:02:29.000000Z'))
+                            ->addProperty('updated_at', (new StringType)->example('2026-01-25T02:02:29.000000Z'));
 
                         $createdType = (new ObjectType)
-                            ->addProperty('success', (new \Dedoc\Scramble\Support\Generator\Types\BooleanType)->example(true))
-                            ->addProperty('data', (new \Dedoc\Scramble\Support\Generator\Types\ArrayType)
+                            ->addProperty('success', (new BooleanType)->example(true))
+                            ->addProperty('data', (new ArrayType)
                                 ->setItems($memberType)
                                 ->example([
                                     [
@@ -1416,7 +1427,7 @@ class AppServiceProvider extends ServiceProvider
                                     ],
                                 ])
                             )
-                            ->addProperty('message', (new \Dedoc\Scramble\Support\Generator\Types\StringType)->example('success creating items'))
+                            ->addProperty('message', (new StringType)->example('success creating items'))
                             ->setRequired(['success', 'data', 'message'])
                             ->example([
                                 'success' => true,
@@ -1502,9 +1513,9 @@ class AppServiceProvider extends ServiceProvider
                             ];
 
                             $requestType = (new ObjectType)
-                                ->addProperty('name', (new \Dedoc\Scramble\Support\Generator\Types\StringType)->example('Mickey Gudiel'))
-                                ->addProperty('phone', (new \Dedoc\Scramble\Support\Generator\Types\StringType)->example('8888999999'))
-                                ->addProperty('address', (new \Dedoc\Scramble\Support\Generator\Types\StringType)->example('Managua, Nicaragua'))
+                                ->addProperty('name', (new StringType)->example('Mickey Gudiel'))
+                                ->addProperty('phone', (new StringType)->example('8888999999'))
+                                ->addProperty('address', (new StringType)->example('Managua, Nicaragua'))
                                 ->setRequired(['name']);
 
                             $operation->addRequestBodyObject(
@@ -1910,8 +1921,8 @@ class AppServiceProvider extends ServiceProvider
                 foreach ($openApi->paths as $path) {
                     if ($path->path === 'register-fcm-token' && ($operation = $path->operations['post'] ?? null)) {
                         $requestType = (new ObjectType)
-                            ->addProperty('token', (new \Dedoc\Scramble\Support\Generator\Types\StringType)->example('fcm-token-123'))
-                            ->addProperty('device', (new \Dedoc\Scramble\Support\Generator\Types\StringType)->example('iPhone 14 Pro'))
+                            ->addProperty('token', (new StringType)->example('fcm-token-123'))
+                            ->addProperty('device', (new StringType)->example('iPhone 14 Pro'))
                             ->setRequired(['token']);
 
                         $operation->addRequestBodyObject(
@@ -1938,13 +1949,13 @@ class AppServiceProvider extends ServiceProvider
                 foreach ($openApi->paths as $path) {
                     if ($path->path === 'domain/register' && ($operation = $path->operations['post'] ?? null)) {
                         $requestType = (new ObjectType)
-                            ->addProperty('domain', (new \Dedoc\Scramble\Support\Generator\Types\StringType)->example('tenantdemo'))
-                            ->addProperty('email', (new \Dedoc\Scramble\Support\Generator\Types\StringType)->example('owner@example.com'))
-                            ->addProperty('password', (new \Dedoc\Scramble\Support\Generator\Types\StringType)->example('Secret123'))
-                            ->addProperty('password_confirmation', (new \Dedoc\Scramble\Support\Generator\Types\StringType)->example('Secret123'))
-                            ->addProperty('business_type', (new \Dedoc\Scramble\Support\Generator\Types\StringType)->enum(['retail', 'wholesale', 'fnb', 'fashion', 'pharmacy', 'other'])->example('retail'))
-                            ->addProperty('other_business_type', (new \Dedoc\Scramble\Support\Generator\Types\StringType)->example(null)->nullable(true))
-                            ->addProperty('full_name', (new \Dedoc\Scramble\Support\Generator\Types\StringType)->example('Tenant Demo'))
+                            ->addProperty('domain', (new StringType)->example('tenantdemo'))
+                            ->addProperty('email', (new StringType)->example('owner@example.com'))
+                            ->addProperty('password', (new StringType)->example('Secret123'))
+                            ->addProperty('password_confirmation', (new StringType)->example('Secret123'))
+                            ->addProperty('business_type', (new StringType)->enum(['retail', 'wholesale', 'fnb', 'fashion', 'pharmacy', 'other'])->example('retail'))
+                            ->addProperty('other_business_type', (new StringType)->example(null)->nullable(true))
+                            ->addProperty('full_name', (new StringType)->example('Tenant Demo'))
                             ->setRequired(['domain', 'email', 'password', 'password_confirmation', 'business_type', 'full_name']);
 
                         $operation->addRequestBodyObject(
@@ -1986,9 +1997,9 @@ class AppServiceProvider extends ServiceProvider
                         $operation->description('Set or update the extra password required to view initial product prices (secure_initial_price_enabled must be true).');
 
                         $requestType = (new ObjectType)
-                            ->addProperty('old_password', (new \Dedoc\Scramble\Support\Generator\Types\StringType)->example('OldP@ss!')->nullable(true))
-                            ->addProperty('password', (new \Dedoc\Scramble\Support\Generator\Types\StringType)->example('NewP@ssw0rd!'))
-                            ->addProperty('password_confirmation', (new \Dedoc\Scramble\Support\Generator\Types\StringType)->example('NewP@ssw0rd!'))
+                            ->addProperty('old_password', (new StringType)->example('OldP@ss!')->nullable(true))
+                            ->addProperty('password', (new StringType)->example('NewP@ssw0rd!'))
+                            ->addProperty('password_confirmation', (new StringType)->example('NewP@ssw0rd!'))
                             ->setRequired(['password', 'password_confirmation']);
 
                         $operation->addRequestBodyObject(
@@ -2021,7 +2032,7 @@ class AppServiceProvider extends ServiceProvider
                         $operation->description('Validate the secure initial price password before exposing initial costs.');
 
                         $requestType = (new ObjectType)
-                            ->addProperty('password', (new \Dedoc\Scramble\Support\Generator\Types\StringType)->example('P@ssw0rd!'))
+                            ->addProperty('password', (new StringType)->example('P@ssw0rd!'))
                             ->setRequired(['password']);
 
                         $operation->addRequestBodyObject(
@@ -2093,11 +2104,11 @@ class AppServiceProvider extends ServiceProvider
                     }
                     if ($path->path === 'master/product/{product}/stock' && ($operation = $path->operations['post'] ?? null)) {
                         $requestType = (new ObjectType)
-                            ->addProperty('stock', (new \Dedoc\Scramble\Support\Generator\Types\IntegerType)->example(5))
-                            ->addProperty('initial_price', (new \Dedoc\Scramble\Support\Generator\Types\NumberType)->example(9000000))
-                            ->addProperty('selling_price', (new \Dedoc\Scramble\Support\Generator\Types\NumberType)->example(12500000))
-                            ->addProperty('type', (new \Dedoc\Scramble\Support\Generator\Types\StringType)->enum(['in', 'out'])->example('in'))
-                            ->addProperty('date', (new \Dedoc\Scramble\Support\Generator\Types\StringType)->example('2026-02-01'))
+                            ->addProperty('stock', (new IntegerType)->example(5))
+                            ->addProperty('initial_price', (new NumberType)->example(9000000))
+                            ->addProperty('selling_price', (new NumberType)->example(12500000))
+                            ->addProperty('type', (new StringType)->enum(['in', 'out'])->example('in'))
+                            ->addProperty('date', (new StringType)->example('2026-02-01'))
                             ->setRequired(['stock', 'initial_price', 'selling_price', 'type', 'date']);
 
                         $operation->addRequestBodyObject(
@@ -2204,19 +2215,19 @@ class AppServiceProvider extends ServiceProvider
                     }
 
                     if ($pathValue === 'master/proforma' && ($operation = $path->operations['post'] ?? null)) {
-                        $detailType = (new \Dedoc\Scramble\Support\Generator\Types\ObjectType)
-                            ->addProperty('product_id', (new \Dedoc\Scramble\Support\Generator\Types\IntegerType)->example(2))
-                            ->addProperty('qty', (new \Dedoc\Scramble\Support\Generator\Types\IntegerType)->example(1))
-                            ->addProperty('price', (new \Dedoc\Scramble\Support\Generator\Types\NumberType)->example(8500000))
-                            ->addProperty('discount_price', (new \Dedoc\Scramble\Support\Generator\Types\NumberType)->example(0));
+                        $detailType = (new ObjectType)
+                            ->addProperty('product_id', (new IntegerType)->example(2))
+                            ->addProperty('qty', (new IntegerType)->example(1))
+                            ->addProperty('price', (new NumberType)->example(8500000))
+                            ->addProperty('discount_price', (new NumberType)->example(0));
 
                         $requestType = (new ObjectType)
-                            ->addProperty('member_id', (new \Dedoc\Scramble\Support\Generator\Types\IntegerType)->example(null)->nullable(true))
-                            ->addProperty('tax', (new \Dedoc\Scramble\Support\Generator\Types\NumberType)->example(2))
-                            ->addProperty('discount_price', (new \Dedoc\Scramble\Support\Generator\Types\NumberType)->example(0))
-                            ->addProperty('status', (new \Dedoc\Scramble\Support\Generator\Types\StringType)->enum(['pending', 'converted', 'cancelled'])->example('pending'))
-                            ->addProperty('notes', (new \Dedoc\Scramble\Support\Generator\Types\StringType)->example(null)->nullable(true))
-                            ->addProperty('details', (new \Dedoc\Scramble\Support\Generator\Types\ArrayType)
+                            ->addProperty('member_id', (new IntegerType)->example(null)->nullable(true))
+                            ->addProperty('tax', (new NumberType)->example(2))
+                            ->addProperty('discount_price', (new NumberType)->example(0))
+                            ->addProperty('status', (new StringType)->enum(['pending', 'converted', 'cancelled'])->example('pending'))
+                            ->addProperty('notes', (new StringType)->example(null)->nullable(true))
+                            ->addProperty('details', (new ArrayType)
                                 ->setItems($detailType)
                                 ->example([
                                     ['product_id' => 2, 'qty' => 1, 'price' => 8500000, 'discount_price' => 0],
@@ -2317,15 +2328,15 @@ class AppServiceProvider extends ServiceProvider
                     }
 
                     if ($pathValue === 'master/proforma/{proforma}' && ($operation = $path->operations['put'] ?? null)) {
-                        $detailType = (new \Dedoc\Scramble\Support\Generator\Types\ObjectType)
-                            ->addProperty('product_id', (new \Dedoc\Scramble\Support\Generator\Types\IntegerType)->example(1))
-                            ->addProperty('qty', (new \Dedoc\Scramble\Support\Generator\Types\IntegerType)->example(2))
-                            ->addProperty('price', (new \Dedoc\Scramble\Support\Generator\Types\NumberType)->example(12000000))
-                            ->addProperty('discount_price', (new \Dedoc\Scramble\Support\Generator\Types\NumberType)->example(0));
+                        $detailType = (new ObjectType)
+                            ->addProperty('product_id', (new IntegerType)->example(1))
+                            ->addProperty('qty', (new IntegerType)->example(2))
+                            ->addProperty('price', (new NumberType)->example(12000000))
+                            ->addProperty('discount_price', (new NumberType)->example(0));
 
                         $requestType = (new ObjectType)
-                            ->addProperty('status', (new \Dedoc\Scramble\Support\Generator\Types\StringType)->enum(['pending', 'converted', 'cancelled'])->example('converted'))
-                            ->addProperty('details', (new \Dedoc\Scramble\Support\Generator\Types\ArrayType)
+                            ->addProperty('status', (new StringType)->enum(['pending', 'converted', 'cancelled'])->example('converted'))
+                            ->addProperty('details', (new ArrayType)
                                 ->setItems($detailType)
                                 ->example([
                                     ['product_id' => 1, 'qty' => 2, 'price' => 12000000, 'discount_price' => 0],
@@ -2423,13 +2434,13 @@ class AppServiceProvider extends ServiceProvider
                     }
                     if ($path->path === 'master/supplier' && ($operation = $path->operations['post'] ?? null)) {
                         $requestType = (new ObjectType)
-                            ->addProperty('name', (new \Dedoc\Scramble\Support\Generator\Types\StringType)->example('ACME Supplies'))
-                            ->addProperty('phone_number', (new \Dedoc\Scramble\Support\Generator\Types\StringType)->example('5559876')->nullable(true))
-                            ->addProperty('email', (new \Dedoc\Scramble\Support\Generator\Types\StringType)->example('acme@example.com')->nullable(true))
-                            ->addProperty('address', (new \Dedoc\Scramble\Support\Generator\Types\StringType)->example('123 Main St')->nullable(true))
-                            ->addProperty('city', (new \Dedoc\Scramble\Support\Generator\Types\StringType)->example('Managua')->nullable(true))
-                            ->addProperty('country', (new \Dedoc\Scramble\Support\Generator\Types\StringType)->example('NI')->nullable(true))
-                            ->addProperty('postal_code', (new \Dedoc\Scramble\Support\Generator\Types\StringType)->example('15100')->nullable(true))
+                            ->addProperty('name', (new StringType)->example('ACME Supplies'))
+                            ->addProperty('phone_number', (new StringType)->example('5559876')->nullable(true))
+                            ->addProperty('email', (new StringType)->example('acme@example.com')->nullable(true))
+                            ->addProperty('address', (new StringType)->example('123 Main St')->nullable(true))
+                            ->addProperty('city', (new StringType)->example('Managua')->nullable(true))
+                            ->addProperty('country', (new StringType)->example('NI')->nullable(true))
+                            ->addProperty('postal_code', (new StringType)->example('15100')->nullable(true))
                             ->setRequired(['name']);
 
                         $operation->addRequestBodyObject(
@@ -2499,13 +2510,13 @@ class AppServiceProvider extends ServiceProvider
                     }
                     if (in_array($path->path, ['master/supplier/{id}', 'master/supplier/{supplier}']) && ($operation = $path->operations['put'] ?? null)) {
                         $requestType = (new ObjectType)
-                            ->addProperty('name', (new \Dedoc\Scramble\Support\Generator\Types\StringType)->example('ACME Supplies'))
-                            ->addProperty('phone_number', (new \Dedoc\Scramble\Support\Generator\Types\StringType)->example('5559876')->nullable(true))
-                            ->addProperty('email', (new \Dedoc\Scramble\Support\Generator\Types\StringType)->example('acme@example.com')->nullable(true))
-                            ->addProperty('address', (new \Dedoc\Scramble\Support\Generator\Types\StringType)->example('123 Main St')->nullable(true))
-                            ->addProperty('city', (new \Dedoc\Scramble\Support\Generator\Types\StringType)->example('Managua')->nullable(true))
-                            ->addProperty('country', (new \Dedoc\Scramble\Support\Generator\Types\StringType)->example('NI')->nullable(true))
-                            ->addProperty('postal_code', (new \Dedoc\Scramble\Support\Generator\Types\StringType)->example('15100')->nullable(true))
+                            ->addProperty('name', (new StringType)->example('ACME Supplies'))
+                            ->addProperty('phone_number', (new StringType)->example('5559876')->nullable(true))
+                            ->addProperty('email', (new StringType)->example('acme@example.com')->nullable(true))
+                            ->addProperty('address', (new StringType)->example('123 Main St')->nullable(true))
+                            ->addProperty('city', (new StringType)->example('Managua')->nullable(true))
+                            ->addProperty('country', (new StringType)->example('NI')->nullable(true))
+                            ->addProperty('postal_code', (new StringType)->example('15100')->nullable(true))
                             ->setRequired(['name']);
 
                         $operation->addRequestBodyObject(
@@ -2568,7 +2579,7 @@ class AppServiceProvider extends ServiceProvider
                 foreach ($openApi->paths as $path) {
                     if ($path->path === 'temp/upload' && ($operation = $path->operations['post'] ?? null)) {
                         $requestType = (new ObjectType)
-                            ->addProperty('file', (new \Dedoc\Scramble\Support\Generator\Types\StringType)->example('dummy.txt'));
+                            ->addProperty('file', (new StringType)->example('dummy.txt'));
 
                         $operation->addRequestBodyObject(
                             RequestBodyObject::make()
@@ -2679,14 +2690,7 @@ class AppServiceProvider extends ServiceProvider
 
             return $columns ? $query : $this;
         });
-        if (! config('tenancy.central_domains')[0]) {
-            $mainPath = database_path('migrations');
-            $directories = glob($mainPath.'/*', GLOB_ONLYDIR);
-
-            $this->loadMigrationsFrom($directories);
-        }
-
-        Feature::resolveScopeUsing(fn ($driver) => null);
+        Feature::resolveScopeUsing(fn ($driver) => Company::getCurrent());
         Feature::discover();
     }
 }

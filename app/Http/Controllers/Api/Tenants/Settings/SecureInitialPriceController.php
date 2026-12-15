@@ -12,12 +12,14 @@ class SecureInitialPriceController extends Controller
 {
     /**
      * @requestMediaType application/json
+     *
      * @body array{password: "123456", password_confirmation: "123456"}
+     *
      * @response array{success: true, message: "secure initial price password has been set"}
      */
     public function store(Request $request)
     {
-        if (!Setting::get('secure_initial_price_enabled', false)) {
+        if (! Setting::get('secure_initial_price_enabled', false)) {
             return $this->buildResponse()
                 ->setMessage('secure initial price is not enabled')
                 ->setCode(403)
@@ -30,14 +32,14 @@ class SecureInitialPriceController extends Controller
         ]);
 
         if ($request->filled('old_password')) {
-            if (!auth()->user()->secureInitialPrice) {
+            if (! auth()->user()->secureInitialPrice) {
                 return $this->buildResponse()
                     ->setMessage('secure initial price password has not been set')
                     ->setCode(403)
                     ->present();
             }
 
-            if (!Hash::check($request->old_password, auth()->user()->secureInitialPrice->password)) {
+            if (! Hash::check($request->old_password, auth()->user()->secureInitialPrice->password)) {
                 return $this->buildResponse()
                     ->setMessage('old password is not valid')
                     ->setCode(403)
@@ -71,12 +73,14 @@ class SecureInitialPriceController extends Controller
 
     /**
      * @requestMediaType application/json
+     *
      * @body array{password: "123456"}
+     *
      * @response array{success: true, message: "secure initial price password is valid"}
      */
     public function verify(Request $request)
     {
-       if (!Setting::get('secure_initial_price_enabled', false)) {
+        if (! Setting::get('secure_initial_price_enabled', false)) {
             return $this->buildResponse()
                 ->setMessage('secure initial price is not enabled')
                 ->setCode(403)
@@ -87,17 +91,13 @@ class SecureInitialPriceController extends Controller
             'password' => ['required', 'string'],
         ]);
 
-        $user_id = $request->user_id ?? auth()->user()->id;
+        $secureInitialPrice = SecureInitialPrice::where('user_id', auth()->id())->first();
 
-        $secureInitialPrice = SecureInitialPrice::where('user_id', $user_id)->first();
+        $checkMethod = $secureInitialPrice
+            ? Hash::check($request->password, $secureInitialPrice->password)
+            : Hash::check($request->password, auth()->user()->password);
 
-        if ($secureInitialPrice) {
-            $checkMethod = Hash::check($request->password, $secureInitialPrice->password);
-        }
-
-        $checkMethod = Hash::check($request->password, auth()->user()->password);
-
-        if (!$checkMethod) {
+        if (! $checkMethod) {
             return $this->buildResponse()
                 ->setMessage('secure initial price password is not valid')
                 ->setCode(403)

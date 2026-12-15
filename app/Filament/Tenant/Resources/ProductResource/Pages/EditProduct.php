@@ -11,8 +11,6 @@ use Filament\Actions;
 use Filament\Actions\Action;
 use Filament\Resources\Pages\EditRecord;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Support\Arr;
-use Illuminate\Support\Facades\Storage;
 
 class EditProduct extends EditRecord
 {
@@ -24,7 +22,7 @@ class EditProduct extends EditRecord
 
     public function __construct()
     {
-        $this->productService = new ProductService();
+        $this->productService = new ProductService;
     }
 
     protected function getCancelFormAction(): Action
@@ -45,32 +43,18 @@ class EditProduct extends EditRecord
     protected function mutateFormDataBeforeFill(array $data): array
     {
         $data = $this->getRecord()->attributesToArray();
-        $existingHeroImages = $this->getRecord()->hero_images;
-        $uploadedFilesByUrl = UploadedFile::inUrl($existingHeroImages)
-            ->select(['name', 'original_name', 'url'])
-            ->get()
-            ->keyBy('url');
 
-        $data['hero_images'] = [];
-        $data['original_name'] = [];
+        $heroImages = $data['hero_images'] ?? [];
+        $uploadedFile = UploadedFile::where(function ($q) use ($heroImages) {
+            $q->whereIn('relative_path', $heroImages)->orWhereIn('url', $heroImages);
+        })->select(['name', 'original_name', 'relative_path', 'url'])
+            ->get();
 
-        foreach ($existingHeroImages as $heroImageUrl) {
-            $uploadedFile = $uploadedFilesByUrl->get($heroImageUrl);
-            $relativePath = $uploadedFile?->name
-                ? 'product/'.$uploadedFile->name
-                : ltrim((string) str(parse_url($heroImageUrl, PHP_URL_PATH) ?? '')->after('/storage/'), '/');
+        $uploadedFile->each(function ($file, $key) use (&$data) {
+            $data['hero_images'][$key] = $file->relative_path;
+            $data['original_name'][$file->relative_path] = $file->original_name;
+        });
 
-            if ($relativePath === '') {
-                continue;
-            }
-
-            $statePath = '/'.$relativePath;
-
-            $data['hero_images'][] = $statePath;
-            $data['original_name'][$statePath] = $uploadedFile?->original_name ?? basename($relativePath);
-        }
-
-        // Load barcodes
         $data['barcodes'] = $this->getRecord()->barcodes()->get()->map(function ($barcode) {
             return [
                 'id' => $barcode->id,
@@ -95,18 +79,20 @@ class EditProduct extends EditRecord
     {
         /** @var Product $product */
         $product = $this->getRecord();
-        $urls = Arr::map($data['hero_images'], function ($heroImage) {
-            return optional(Storage::disk('public'))->url(ltrim($heroImage, '/'));
-        });
+
+        $newHeroImages = $data['hero_images'] ?? [];
 
         if (! $product->hero_images) {
             $product->hero_images = collect([]);
         }
-        $deletedHeroImages = $product->hero_images->diff($urls);
+
+        $deletedHeroImages = collect($product->hero_images)->diff($newHeroImages);
 
         $this->productService->handleDeleteUploadedFile($deletedHeroImages->toArray());
 
         $model = parent::handleRecordUpdate($record, $data);
+
+        $product->syncStockPrices();
 
         return $model;
     }
@@ -122,15 +108,12 @@ class EditProduct extends EditRecord
 
         $product->save();
 
-        // Update barcodes
         $barcodesData = $this->data['barcodes'] ?? [];
 
-        // Delete existing barcodes
         $product->barcodes()->delete();
 
-        // Created new barcodes
         foreach ($barcodesData as $barcodeData) {
-            if (!empty($barcodeData['code'])) {
+            if (! empty($barcodeData['code'])) {
                 $product->barcodes()->create([
                     'code' => $barcodeData['code'],
                     'type' => $barcodeData['type'] ?? 'primary',

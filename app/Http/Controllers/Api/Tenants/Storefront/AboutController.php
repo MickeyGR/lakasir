@@ -12,7 +12,9 @@ class AboutController extends Controller
      * Get storefront about
      *
      * @summary Get store profile (public)
+     *
      * @operationId storefront.about.index
+     *
      * @tags Storefront
      *
      * @response array{

@@ -25,6 +25,11 @@ class PurchasingReport extends Page
 
     protected static string $view = 'filament.tenant.pages.purchasing-report';
 
+    public static function canAccess(): bool
+    {
+        return can('generate purchasing report');
+    }
+
     #[Url]
     public ?array $data = [
         'start_date' => null,
@@ -35,7 +40,7 @@ class PurchasingReport extends Page
 
     public function mount()
     {
-        $this->generate(new PurchasingReportService());
+        $this->generate(new PurchasingReportService);
     }
 
     public function form(Form $form): Form

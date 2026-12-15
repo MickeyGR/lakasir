@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
 
 class UpdateChecker
@@ -15,7 +16,19 @@ class UpdateChecker
 
     public function getCurrentVersion(): string
     {
-        return trim(file_get_contents(base_path('version.txt')));
+        $versionPath = base_path('version.txt');
+
+        if (! File::exists($versionPath)) {
+            return '0.0.0';
+        }
+
+        $version = ltrim(trim((string) File::get($versionPath)), 'vV');
+
+        if ($version === '' || strcasecmp($version, 'Development') === 0) {
+            return '0.0.0';
+        }
+
+        return $version;
     }
 
     private function fetchAndCacheApiResponse(): ?array

@@ -4,41 +4,39 @@ namespace App\Filament\Tenant\Resources;
 
 // Resource Pages
 use App\Filament\Tenant\Resources\ProformaResource\Pages;
-
 // Models
-use App\Models\Tenants\Proforma;
 use App\Models\Tenants\Member;
 use App\Models\Tenants\Product;
+use App\Models\Tenants\Proforma;
 use App\Models\Tenants\Setting;
-
 // Filament Core
-use Filament\Forms\Form;
-use Filament\Infolists\Infolist;
-use Filament\Resources\Resource;
-use Filament\Tables\Table;
-
-// Form Components
 use Filament\Forms\Components\Repeater;
+use Filament\Forms\Components\Section;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
-use Filament\Forms\Components\Section;
-
-// Table Components
-use Filament\Tables\Actions;
-use Filament\Tables\Columns\TextColumn;
-
-// Infolist Components
+// Form Components
+use Filament\Forms\Form;
 use Filament\Infolists\Components\RepeatableEntry;
 use Filament\Infolists\Components\Section as InfoSection;
 use Filament\Infolists\Components\TextEntry;
+// Table Components
+use Filament\Infolists\Infolist;
+use Filament\Resources\Resource;
+// Infolist Components
+use Filament\Tables\Actions;
+use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Table;
 
 class ProformaResource extends Resource
 {
     protected static ?string $model = Proforma::class;
 
     protected static ?string $navigationIcon = 'heroicon-o-document-text';
+
     protected static ?string $navigationLabel = 'Proformas';
+
     protected static ?string $pluralLabel = 'Proformas';
+
     protected static ?string $label = 'Proforma';
 
     public static function form(Form $form): Form
@@ -49,11 +47,11 @@ class ProformaResource extends Resource
                     ->schema([
                         Select::make('member_id')
                             ->label('Cliente')
-                            ->options(Member::all()->pluck('name', 'id'))
+                            ->options(Member::query()->pluck('name', 'id'))
                             ->searchable(),
                         TextInput::make('number')
                             ->label('Número de Proforma')
-                            ->default('PRO-' . random_int(1000, 9999))
+                            ->default('PRO-'.random_int(1000, 9999))
                             ->required(),
                         Select::make('status')
                             ->options([
@@ -73,11 +71,11 @@ class ProformaResource extends Resource
                             ->schema([
                                 Select::make('product_id')
                                     ->label('Producto')
-                                    ->options(Product::all()->pluck('name', 'id'))
+                                    ->options(Product::query()->pluck('name', 'id'))
                                     ->searchable()
                                     ->required()
                                     ->reactive()
-                                    ->afterStateUpdated(fn($state, callable $set) => $set('price', Product::find($state)?->selling_price ?? 0)),
+                                    ->afterStateUpdated(fn ($state, callable $set) => $set('price', Product::find($state)?->selling_price ?? 0)),
                                 TextInput::make('qty')
                                     ->label('Cantidad')
                                     ->numeric()
@@ -132,7 +130,7 @@ class ProformaResource extends Resource
                     ->sortable(),
                 TextColumn::make('status')
                     ->badge()
-                    ->color(fn(string $state): string => match ($state) {
+                    ->color(fn (string $state): string => match ($state) {
                         'pending' => 'warning',
                         'converted' => 'success',
                         'cancelled' => 'danger',
@@ -140,7 +138,7 @@ class ProformaResource extends Resource
                 TextColumn::make('created_at')->label('Fecha')->dateTime()->sortable(),
             ])
             ->actions([
-                Actions\ViewAction::make()->url(fn($record) => self::getUrl('view', ['record' => $record])),
+                Actions\ViewAction::make()->url(fn ($record) => self::getUrl('view', ['record' => $record])),
                 Actions\EditAction::make(),
             ]);
     }
@@ -155,7 +153,7 @@ class ProformaResource extends Resource
                         TextEntry::make('number')->label('Número'),
                         TextEntry::make('status')
                             ->badge()
-                            ->color(fn(string $state): string => match ($state) {
+                            ->color(fn (string $state): string => match ($state) {
                                 'pending' => 'warning',
                                 'converted' => 'success',
                                 'cancelled' => 'danger',

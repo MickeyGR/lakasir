@@ -17,6 +17,7 @@ use Filament\Actions\Action;
 use Filament\Forms\Components\Select;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\ViewRecord;
+use Filament\Support\Enums\ActionSize;
 use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Support\Arr;
 
@@ -32,7 +33,7 @@ class ViewStockOpname extends ViewRecord
 
     public function __construct()
     {
-        $this->sOService = new StockOpnameService();
+        $this->sOService = new StockOpnameService;
     }
 
     protected function loads(): array
@@ -66,30 +67,41 @@ class ViewStockOpname extends ViewRecord
                         ->send();
                     $this->refreshPage();
                 })
-                ->color('warning')
+                ->icon('heroicon-s-pencil-square')
                 ->visible(function (StockOpname $so) {
                     return $so->status != StockOpnameStatus::approved;
                 }),
-            Actions\DeleteAction::make()
+            Actions\ActionGroup::make([
+                Actions\DeleteAction::make()
+                    ->visible(function (StockOpname $so) {
+                        return $so->status != StockOpnameStatus::approved;
+                    })
+                    ->action(function (StockOpname $sO) {
+                        if ($this->record->user_id != auth()->id()) {
+                            Notification::make()
+                                ->title(__('PIC should be same with logged user'))
+                                ->warning()
+                                ->send();
+
+                            return;
+                        }
+                        $this->sOService->delete($sO);
+                        $this->redirect(static::getResource()::getUrl('index'));
+                    }),
+                Actions\EditAction::make()
+                    ->visible(function (StockOpname $so) {
+                        return $so->status != StockOpnameStatus::approved;
+                    }),
+
+            ])
+                ->label(__('More actions'))
+                ->icon('heroicon-m-ellipsis-vertical')
+                ->size(ActionSize::Small)
+                ->color('gray')
                 ->visible(function (StockOpname $so) {
                     return $so->status != StockOpnameStatus::approved;
                 })
-                ->action(function (StockOpname $sO) {
-                    if ($this->record->user_id != auth()->id()) {
-                        Notification::make()
-                            ->title(__('PIC should be same with logged user'))
-                            ->warning()
-                            ->send();
-
-                        return;
-                    }
-                    $this->sOService->delete($sO);
-                    $this->redirect(static::getResource()::getUrl('index'));
-                }),
-            Actions\EditAction::make()
-                ->visible(function (StockOpname $so) {
-                    return $so->status != StockOpnameStatus::approved;
-                }),
+                ->button(),
         ];
     }
 
@@ -126,7 +138,7 @@ class ViewStockOpname extends ViewRecord
             return;
         }
 
-        /** @var Product|null $product */
+        /** @var Product $product */
         $product = Product::findByBarcodeOrSku($barcode);
         if (! $product) {
             Notification::make()
@@ -139,7 +151,7 @@ class ViewStockOpname extends ViewRecord
         $actual_stock = 1;
 
         $sOProductId = $stockOpname->stockOpnameItems()->where('product_id', $product->id);
-        $sItem = new StockOpnameItem();
+        $sItem = new StockOpnameItem;
         if ($sOProductId->exists()) {
             $sItem = $sOProductId->first();
             $actual_stock = $sItem->actual_stock + 1;

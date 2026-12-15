@@ -21,17 +21,12 @@ trait HasPurchasingForm
                 ->placeholder(__('Search...'))
                 ->relationship(name: $product, titleAttribute: 'name')
                 ->searchable()
-                ->getSearchResultsUsing(function (string $search): array {
-                    return Product::query()
-                        ->where('name', 'like', "%{$search}%")
-                        ->orWhere('sku', 'like', "%{$search}%")
-                        ->orWhereHas('barcodes', function ($barcodeQuery) use ($search) {
-                            $barcodeQuery->where('code', 'like', "%{$search}%");
-                        })
-                        ->limit(50)
-                        ->pluck('name', 'id')
-                        ->toArray();
-                })
+                ->getSearchResultsUsing(fn (?string $search): array => Product::query()
+                    ->matchingSearch($search)
+                    ->orderBy('name')
+                    ->limit(50)
+                    ->pluck('name', 'id')
+                    ->all())
                 ->live()
                 ->afterStateUpdated(function (Set $set, ?string $state) {
                     $product = Product::find($state);

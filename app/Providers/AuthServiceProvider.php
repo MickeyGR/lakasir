@@ -2,7 +2,6 @@
 
 namespace App\Providers;
 
-use App\Models\Admin;
 use App\Models\Tenants\Category;
 use App\Models\Tenants\Member;
 use App\Models\Tenants\PaymentMethod;
@@ -27,26 +26,13 @@ use App\Policies\Tenants\StockOpnamePolicy;
 use App\Policies\Tenants\TablePolicy;
 use App\Policies\Tenants\UserPolicy;
 use App\Policies\Tenants\VoucherPolicy;
-use App\Tenant;
-use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Foundation\Support\Providers\AuthServiceProvider as ServiceProvider;
-use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
 
 class AuthServiceProvider extends ServiceProvider
 {
-    private $defaultAbility = [
-        'viewAny',
-        'view',
-        'create',
-        'update',
-        'delete',
-        'restore',
-        'forceDelete',
-    ];
-
     protected $policies = [
         Member::class => MemberPolicy::class,
         Product::class => ProductPolicy::class,
@@ -63,43 +49,21 @@ class AuthServiceProvider extends ServiceProvider
         Table::class => TablePolicy::class,
     ];
 
-    public function register()
-    {
-    }
+    public function register() {}
 
     public function boot()
     {
         $this->registerPolicies();
-        Gate::after(function (User|Admin $user, $ability) {
-            if ($user->is_owner) {
+
+        // Only fills in an answer when no policy answered: a policy's explicit
+        // false must stand, so an owner still cannot edit a co-owner.
+        Gate::after(function (User $user, string $ability) {
+            if ($user->isOwner()) {
                 return true;
             }
-            if (in_array($ability, $this->defaultAbility)) {
-                return true;
-            }
-            $guard = 'web';
-            if (Auth::getDefaultDriver() === 'sanctum') {
-                $guard = 'sanctum';
-            }
 
-            $role = $user->roles->first();
-            if (! $role) {
-                return false;
-            }
-            $permissions = $role->permissions()->where('guard_name', $guard)->pluck('name')->toArray();
-            if (! in_array($ability, $permissions)) {
-                return false;
-            }
-
-            return true;
-        });
-
-        ResetPassword::createUrlUsing(function ($notifiable, $token) {
-            /** @var Tenant $tenant */
-            $tenant = Tenant::whereHas('user', fn ($q) => $q->where('email', $notifiable->getEmailForPasswordReset()))->first();
-            $domaaain = $tenant->domains()->first()->domain;
-
-            return "https://$domaaain/reset-password/$token?email=".urlencode($notifiable->getEmailForPasswordReset());
+            // checkPermissionTo reads every role, not just the first one.
+            return $user->checkPermissionTo($ability) ?: null;
         });
     }
 }

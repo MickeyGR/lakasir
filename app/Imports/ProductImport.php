@@ -14,50 +14,60 @@ class ProductImport implements SkipsEmptyRows, ToModel, WithHeadingRow
 {
     public function model(array $row)
     {
-        $category = Category::query()->updateOrCreate(
-            [
-                'name' => $row['category'],
-            ],
-            [
-                'name' => $row['category'],
-            ],
+        // WithHeadingRow converts blank headers to numeric keys (1, 2, etc.)
+        // The Excel template's column B has a blank header for "name",
+        // so it becomes key "1" instead of "name".
+        // Map it properly:
+        if (isset($row['name'])) {
+            $name = $row['name'];
+        } elseif (isset($row[1])) {
+            // Column B (index 1 after heading row conversion) is the "name" column
+            $name = $row[1];
+            unset($row[1]);
+        } else {
+            return null; // Skip rows without a name
+        }
+
+        // Skip rows without a name value
+        if (empty($name)) {
+            return null;
+        }
+
+        $row['name'] = $name;
+
+        // Ensure import category exists before product creation.
+        $category = Category::query()->firstOrCreate(
+            ['name' => $row['category'] ?? 'Uncategorized'],
+            ['name' => $row['category'] ?? 'Uncategorized'],
         );
 
         /** @var Product $product */
         $product = Product::create([
             'name' => $row['name'],
             'category_id' => $category->id,
-            'unit' => $row['unit'],
-            'stock' => (int) $row['stock'],
+            'unit' => $row['unit'] ?? null,
+            'sku' => $row['sku'] ?? null,
+            'stock' => (int) ($row['stock'] ?? 0),
             'initial_price' => $row['initial_price'] ?? 0,
             'selling_price' => $row['selling_price'] ?? 0,
-            'type' => $row['type'] ?? 'product',
+            'type' => ! empty($row['type']) ? $row['type'] : 'product',
         ]);
 
-        $barcode = isset($row['barcode']) ? trim((string) $row['barcode']) : '';
-        if ($barcode !== '') {
-            $primaryBarcode = $product->barcodes()->primary()->active()->first();
-            if ($primaryBarcode) {
-                $primaryBarcode->update([
-                    'code' => $barcode,
-                    'type' => 'primary',
-                    'is_active' => true,
-                ]);
-            } else {
-                $product->barcodes()->create([
-                    'code' => $barcode,
-                    'type' => 'primary',
-                    'description' => __('Imported barcode'),
-                    'is_active' => true,
-                ]);
-            }
+        if (! empty($row['barcode'])) {
+            // The observer gives every new product a fallback barcode; the
+            // imported one replaces it, so a scan finds one code, not two.
+            $product->barcodes()->where('code', '!=', $row['barcode'])->delete();
+            $product->barcodes()->updateOrCreate(
+                ['code' => $row['barcode']],
+                ['type' => 'primary', 'description' => __('Imported barcode'), 'is_active' => true],
+            );
         }
 
         if (isset($row['other_price']) && $row['other_price'] != null && $row['other_price'] != '') {
             $dataOtherPrice = Str::of($row['other_price'])->explode(',');
 
             /** @var PriceUnit $priceUnit */
-            $priceUnit = new PriceUnit();
+            $priceUnit = new PriceUnit;
             $priceUnit->fill([
                 'selling_price' => $dataOtherPrice[0],
                 'unit' => $dataOtherPrice[1],

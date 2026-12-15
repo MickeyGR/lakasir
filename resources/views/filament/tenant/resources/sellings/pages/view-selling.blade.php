@@ -14,9 +14,9 @@
               @if(About::first() && About::first()->business_type == 'fnb')
                 <li class="flex justify-between text-secondary text-sm mb-1"><span class="font-semibold">@lang('Table')</span><span>{{ $record->table?->number ?? 'N/A' }}</span></li>
               @endif
-              <li class="flex justify-between text-secondary text-sm mb-1"><span class="font-semibold">@lang('Cashier')</span><span>{{ $record->user->name }}</span></li>
+              <li class="flex justify-between text-secondary text-sm mb-1"><span class="font-semibold">@lang('Cashier')</span><span>{{ $record->user?->name }}</span></li>
               <li class="flex justify-between text-secondary text-sm mb-1"><span class="font-semibold">@lang('Date')</span><span>{{ now()->parse($record->date)->setTimezone(Profile::get()->timezone ?? 'UTC')->format('d F Y H:i') }}</span></li>
-              <li class="flex justify-between text-secondary text-sm mb-1"><span class="font-semibold">@lang('Payment method')</span><span>{{ $record->paymentMethod->name }}</span></li>
+              <li class="flex justify-between text-secondary text-sm mb-1"><span class="font-semibold">@lang('Payment method')</span><span>{{ $record->paymentMethod?->name }}</span></li>
               <li class="flex justify-between text-secondary text-sm mb-1"><span class="font-semibold">@lang('Voucher')</span><span>{{ $record->voucher ?? 'N/A' }}</span></li>
             </ul>
           </div>
@@ -55,7 +55,7 @@
           @foreach($record->sellingDetails as $detail)
             <tr>
               <td class="p-2 border">
-                <h3 class="text-primary">{{ $detail->product->name }}</h3><span class="text-sm text-secondary"></span></td>
+                <h3 class="text-primary">{{ $detail->product->name }}</h3><span class="text-sm text-secondary">{{ $detail->note }}</span></td>
               <td class="p-2 border text-center text-primary">{{ Number::currency($detail->price_per_unit, Setting::get('currency', 'IDR')) }}</td>
               <td class="p-2 border text-center text-primary">{{ $detail->qty }}</td>
               <td class="p-2 border text-center text-primary">{{ Number::currency($detail->discount_price, Setting::get('currency', 'IDR')) }}</td>
@@ -125,7 +125,7 @@
     const printerData = getPrinter();
 
     try {
-      if (!printerData) {
+      if (!printerData || !printerData.printerId) {
         new FilamentNotification()
           .title('@lang('You should choose the printer first in printer setting')')
           .danger()
@@ -152,11 +152,11 @@
           printerAction.align('left')
             .text('-------------------------------');
         }
-        printerAction.table(['@lang('Cashier')', selling.user.name])
+        printerAction.table(['@lang('Cashier')', selling.user?.name ?? ''])
         if(selling.table != undefined && selling.table != null) {
           printerAction.table(['@lang('Table')', selling.table.number])
         }
-        printerAction.table(['@lang('Payment method')', selling.payment_method.name]);
+        printerAction.table(['@lang('Payment method')', selling.payment_method?.name ?? '']);
         if(selling.member != undefined && selling.member != null) {
           printerAction
             .table(['Member', selling.member.name]);
@@ -167,6 +167,9 @@
           let price = sellingDetail.price;
           let text = moneyFormat(sellingDetail.price / sellingDetail.qty) + ' x ' + sellingDetail.qty.toString();
           printerAction.table([sellingDetail.product.name, moneyFormat(sellingDetail.price / sellingDetail.qty) + ' x ' + sellingDetail.qty.toString()])
+          if (sellingDetail.note) {
+            printerAction.text(`  ${sellingDetail.note}`)
+          }
           if (sellingDetail.discount_price > 0) {
             price = price - sellingDetail.discount_price;
             printerAction

@@ -2,6 +2,7 @@
 
 namespace App\Models\Tenants;
 
+use App\Traits\BelongsToCompany;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Storage;
@@ -11,9 +12,9 @@ use Illuminate\Support\Facades\Storage;
  */
 class ProductImage extends Model
 {
-    use HasFactory;
+    use BelongsToCompany, HasFactory;
 
-    protected $guarded = [];
+    protected $guarded = ['id'];
 
     public function product()
     {
@@ -23,7 +24,13 @@ class ProductImage extends Model
     public function getPathAttribute()
     {
         $value = $this->attributes['name'];
+        $uploadDisk = config('filesystems.upload_disk');
+        $driver = config('filesystems.disks.'.$uploadDisk.'.driver');
 
-        return Storage::disk('public')->path($value);
+        if ($driver === 'local' || $driver === 'public') {
+            return Storage::disk($uploadDisk)->path($value);
+        }
+
+        return Storage::disk($uploadDisk)->url($value);
     }
 }

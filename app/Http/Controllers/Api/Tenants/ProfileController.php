@@ -4,11 +4,12 @@ namespace App\Http\Controllers\Api\Tenants;
 
 use App\Http\Controllers\Controller;
 use App\Http\Resources\ProfileResource;
+use App\Models\Tenants\Profile;
 use App\Models\Tenants\UploadedFile;
+use App\Models\Tenants\User;
 use Exception;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
 
 class ProfileController extends Controller
 {
@@ -40,7 +41,9 @@ class ProfileController extends Controller
 
     /**
      * @requestMediaType application/json
+     *
      * @body array{name: "Mickey Updated", phone: "1234567890", address: "New Address", locale: "id"}
+     *
      * @response array{success: true, message: "Profile updated successfully"}
      */
     public function update(Request $request)
@@ -50,32 +53,39 @@ class ProfileController extends Controller
             'email' => ['nullable', 'email', 'unique:users,email,'.auth()->id()],
             'phone' => ['nullable', 'string', 'digits_between:10,13'],
             'address' => ['nullable', 'string'],
-            'photo_url' => ['nullable', 'string', 'url', 'regex:/^(http)?s?:?(\/\/[^\']*\.(?:png|jpg|jpeg|gif|png|svg))$/'],
+            'uploaded_file_id' => ['nullable', 'integer', 'exists:uploaded_files,id'],
         ]);
 
         try {
             DB::beginTransaction();
-            /** @var \App\Models\Tenants\User $user */
+            /** @var User $user */
             $user = auth()->user();
-            $user->update($request->only('name', 'email'));
 
-            /** @var \App\Models\Tenants\Profile $profile */
+            // A new address proves nothing, so the old verification is void.
+            $attributes = $request->only('name', 'email');
+            if (isset($attributes['email']) && $attributes['email'] !== $user->email) {
+                $attributes['email_verified_at'] = null;
+            }
+
+            $user->update($attributes);
+
+            /** @var Profile $profile */
             $profile = $user->profile;
-            $request->merge([
-                'photo' => $request->photo_url,
-            ]);
             $profile = $user->profile()->updateOrCreate([
                 'user_id' => $user->id,
             ], $request->only('phone', 'address', 'locale'));
 
-            if ($request->filled('photo_url') && $request->photo_url !== $profile->photo) {
-                /** @var \App\Models\Tenants\UploadedFile $tmpFile */
-                $tmpFile = UploadedFile::where('url', $request->photo_url)->first();
-                $url = $tmpFile->moveToPuplic('profile', $profile->photo ? Str::of($profile->photo)->after('profile/') : null);
-                $profile->update([
-                    'photo' => $url,
-                ]);
+            if ($request->filled('uploaded_file_id')) {
+                $tmpFile = UploadedFile::find($request->uploaded_file_id);
+
+                if ($tmpFile && $tmpFile->relative_path !== $profile->photo) {
+                    $relativePath = $tmpFile->moveToPublic('profile', $profile->photo ?: null);
+                    $profile->update([
+                        'photo' => $relativePath,
+                    ]);
+                }
             }
+
             DB::commit();
         } catch (Exception $e) {
             DB::rollBack();

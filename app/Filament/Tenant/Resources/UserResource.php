@@ -2,8 +2,11 @@
 
 namespace App\Filament\Tenant\Resources;
 
+use App\Constants\Role as RoleName;
 use App\Features\Role;
 use App\Filament\Tenant\Resources\UserResource\Pages;
+use App\Models\Company;
+use App\Models\Tenants\Role as RoleModel;
 use App\Models\Tenants\User;
 use App\Traits\HasTranslatableResource;
 use Filament\Forms\Components\Select;
@@ -11,7 +14,6 @@ use Filament\Forms\Components\TextInput;
 use Filament\Forms\Form;
 use Filament\Resources\Resource;
 use Filament\Tables;
-use Filament\Tables\Columns\BooleanColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Illuminate\Support\Facades\Hash;
@@ -53,9 +55,15 @@ class UserResource extends Resource
                     ->label('Confirm New Password'),
                 Select::make('roles')
                     ->label('Roles')
-                    ->default(1)
+                    ->default(fn (): ?int => RoleModel::query()
+                        ->where('name', RoleName::admin)
+                        ->where('company_id', Company::currentId())
+                        ->value('id'))
                     ->visible(hasFeatureAndPermission(Role::class))
-                    ->relationship('roles', 'name'),
+                    ->relationship('roles', 'name')
+                    ->saveRelationshipsUsing(fn (User $record, $state) => $record->syncRoles(
+                        array_map('intval', array_filter((array) $state)),
+                    )),
             ]);
     }
 
@@ -63,7 +71,12 @@ class UserResource extends Resource
     {
         return $table
             ->query(function () {
-                return User::query()->whereNot('id', auth()->id());
+                $companyId = Company::currentId();
+
+                return User::query()
+                    ->with('companies')
+                    ->whereHas('companies', fn ($q) => $q->whereKey($companyId))
+                    ->whereNot('id', auth()->id());
             })
             ->defaultSort('created_at', 'desc')
             ->columns([
@@ -76,10 +89,17 @@ class UserResource extends Resource
                     ->label('Phone'),
                 TextColumn::make('profile.address')
                     ->label('Address'),
+                TextColumn::make('companies.name')
+                    ->label('Companies')
+                    ->badge()
+                    ->separator(','),
                 TextColumn::make('roles.0.name')
                     ->visible(hasFeatureAndPermission(Role::class))
                     ->label('Role'),
-                BooleanColumn::make('is_owner'),
+                Tables\Columns\IconColumn::make('owner_in_shop')
+                    ->label('Owner')
+                    ->boolean()
+                    ->getStateUsing(fn (User $record): bool => $record->isOwner()),
             ])
             ->filters([
                 Tables\Filters\TrashedFilter::make(),
@@ -98,9 +118,7 @@ class UserResource extends Resource
 
     public static function getRelations(): array
     {
-        return [
-            //
-        ];
+        return [];
     }
 
     public static function getPages(): array

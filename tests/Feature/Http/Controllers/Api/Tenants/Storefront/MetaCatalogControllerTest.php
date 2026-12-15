@@ -60,7 +60,7 @@ function fakePublicImage(string $path): string
 beforeEach(function () {
     Storage::fake('public');
 
-    $about = About::query()->first() ?? new About();
+    $about = About::query()->first() ?? new About;
     $about->fill([
         'shop_name' => 'Tienda Demo',
         'business_type' => 'retail',

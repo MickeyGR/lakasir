@@ -40,17 +40,19 @@ class MemberController extends Controller
 
     /**
      * @requestMediaType application/json
+     *
      * @body array{name: "Joe Mendez", email: "+50589897898", address: "Bo Martin Luther King", identity_number: "001...", identity_type: "ktp"}
+     *
      * @response array{success: true, data: array(), message: "success creating items"}
      */
     public function store(Request $request)
     {
         $this->validate($request, $this->rules(new Member));
-        $member = new Member();
-        $member->fill($request->all());
+        $member = new Member;
+        $member->fill($request->only(['name', 'email']));
         $member->save();
 
-        return $this->success([], "success creating items");
+        return $this->success([], 'success creating items');
     }
 
     /**
@@ -72,16 +74,18 @@ class MemberController extends Controller
 
     /**
      * @requestMediaType application/json
+     *
      * @body array{name: "Joe Updated", email: "newemail@example.com"}
+     *
      * @response array{success: true, data: array(), message: "success updating items"}
      */
     public function update(Request $request, Member $member)
     {
         $this->validate($request, $this->rules($member));
-        $member->fill($request->all());
+        $member->fill($request->only(['name', 'email']));
         $member->update();
 
-        return $this->success([], "success updating items");
+        return $this->success([], 'success updating items');
     }
 
     /**
@@ -91,14 +95,14 @@ class MemberController extends Controller
     {
         $member->delete();
 
-        return $this->success([], "success deleting items");
+        return $this->success([], 'success deleting items');
     }
 
     private function rules(?Member $member): array
     {
         return [
-            "name" => ["required", "min:3"],
-            "email" => [Rule::unique("members")->ignore($member->id), "nullable"],
+            'name' => ['required', 'min:3'],
+            'email' => [Rule::unique('members')->ignore($member->id), 'nullable'],
         ];
     }
 }

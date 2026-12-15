@@ -4,6 +4,7 @@ use App\Filament\Tenant\Pages\GeneralSetting;
 use App\Models\Tenants\About;
 use App\Models\Tenants\UploadedFile as TenantUploadedFile;
 use App\Models\Tenants\User;
+use Filament\Facades\Filament;
 use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
 use Tests\RefreshDatabaseWithTenant;
@@ -16,6 +17,7 @@ it('initializes an empty about photo as a file upload array state', function () 
     About::query()->delete();
 
     actingAs(User::first());
+    Filament::setCurrentPanel(Filament::getPanel('tenant'));
 
     $component = Livewire::test(GeneralSetting::class);
 
@@ -51,6 +53,7 @@ it('hydrates an existing about photo using a valid file upload state', function 
     ]);
 
     actingAs(User::first());
+    Filament::setCurrentPanel(Filament::getPanel('tenant'));
 
     $component = Livewire::test(GeneralSetting::class);
 

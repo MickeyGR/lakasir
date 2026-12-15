@@ -16,22 +16,22 @@ class ProformaService
     {
         try {
             DB::beginTransaction();
-            
+
             // Calcular totales usando la misma lógica que SellingService
             $calculatedData = $this->calculateTotals($data);
-            
+
             // Crear la proforma con los datos calculados
             $proforma = Proforma::create(array_merge($data, $calculatedData));
-            
+
             // Crear los detalles
             if (isset($data['details'])) {
                 foreach ($data['details'] as $detail) {
                     $proforma->details()->create($detail);
                 }
             }
-            
+
             DB::commit();
-            
+
             return $proforma;
         } catch (Exception $e) {
             DB::rollBack();
@@ -43,26 +43,26 @@ class ProformaService
     {
         try {
             DB::beginTransaction();
-            
+
             // Calcular totales
             $calculatedData = $this->calculateTotals($data);
-            
+
             // Actualizar la proforma
             $proforma->update(array_merge($data, $calculatedData));
-            
+
             // Actualizar detalles si se proporcionan
             if (isset($data['details'])) {
                 // Eliminar detalles existentes
                 $proforma->details()->delete();
-                
+
                 // Crear nuevos detalles
                 foreach ($data['details'] as $detail) {
                     $proforma->details()->create($detail);
                 }
             }
-            
+
             DB::commit();
-            
+
             return $proforma;
         } catch (Exception $e) {
             DB::rollBack();
@@ -72,7 +72,7 @@ class ProformaService
 
     public function calculateTotals(array $data): array
     {
-        if (Setting::get('default_tax', 0) != 0 && !isset($data['tax'])) {
+        if (Setting::get('default_tax', 0) != 0 && ! isset($data['tax'])) {
             $data['tax'] = Setting::get('default_tax');
         }
 
@@ -104,7 +104,7 @@ class ProformaService
         // Calcular descuento global
         $discount_price = $data['discount_price'] ?? 0;
         if ($data['voucher'] ?? false) {
-            $voucherService = new VoucherService();
+            $voucherService = new VoucherService;
             if ($voucher = $voucherService->applyable($data['voucher'], $total_price)) {
                 $discount_price = $voucher->calculate();
                 $voucher->reduceUsed();

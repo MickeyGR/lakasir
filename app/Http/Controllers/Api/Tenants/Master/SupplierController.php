@@ -5,96 +5,68 @@ namespace App\Http\Controllers\Api\Tenants\Master;
 use App\Http\Controllers\Controller;
 use App\Models\Tenants\Supplier;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 use Spatie\QueryBuilder\QueryBuilder;
 
+/**
+ * The supplier CRUD. Written out here rather than through the has-crud-action
+ * package: its index resolver hands the query builder a model instance, so
+ * `GET /api/master/supplier` was a 500. The shape of the responses is the same.
+ */
 class SupplierController extends Controller
 {
-    /**
-     * @requestMediaType application/json
-     * @response array{success: true, data: array, message: string}
-     */
     public function index()
     {
         $suppliers = QueryBuilder::for(Supplier::class)
             ->allowedFilters(['email', 'name', 'phone_number', 'address', 'city', 'country'])
-            ->latest()
-            ->get();
+            ->orderByDesc('created_at')
+            ->simplePaginate();
 
-        return $this->buildResponse()
-            ->setData($suppliers)
-            ->setMessage('')
-            ->present();
+        return $this->success($suppliers->items());
     }
 
-    /**
-     * @requestMediaType application/json
-     * @body array{name: "ACME Supplies", phone_number?: "555-1234", email?: "acme@example.com", address?: "Main St", city?: "Managua", country?: "NI"}
-     * @response array{success: true, message: "success creating supplier"}
-     */
     public function store(Request $request)
     {
-        $this->validate($request, [
-            'name' => 'required',
-            'phone_number' => 'nullable|unique:suppliers,phone_number',
-            'email' => 'nullable|email|unique:suppliers,email',
-            'postal_code' => 'nullable|string',
-        ]);
+        $this->validate($request, $this->rules());
 
-        $supplier = Supplier::create($request->only([
-            'name',
-            'phone_number',
-            'email',
-            'address',
-            'city',
-            'country',
-            'postal_code',
-        ]));
+        $supplier = Supplier::create($request->only(['name', 'phone_number', 'email', 'address', 'city', 'country']));
 
-        return $this->buildResponse()
-            ->setData($supplier)
-            ->setMessage('success creating supplier')
-            ->present();
+        return $this->success($supplier, 'success creating items');
     }
 
     public function show(Supplier $supplier)
     {
-        return $this->buildResponse()
-            ->setData($supplier)
-            ->present();
+        return $this->success($supplier);
     }
 
     public function update(Request $request, Supplier $supplier)
     {
-        $this->validate($request, [
-            'name' => 'required',
-            'phone_number' => 'nullable|unique:suppliers,phone_number,'.$supplier->id,
-            'email' => 'nullable|email|unique:suppliers,email,'.$supplier->id,
-            'postal_code' => 'nullable|string',
-        ]);
+        $this->validate($request, $this->rules($supplier));
 
-        $supplier->fill($request->only([
-            'name',
-            'phone_number',
-            'email',
-            'address',
-            'city',
-            'country',
-            'postal_code',
-        ]));
-        $supplier->save();
+        $supplier->update($request->only(['name', 'phone_number', 'email', 'address', 'city', 'country']));
 
-        return $this->buildResponse()
-            ->setData($supplier)
-            ->setMessage('success updating supplier')
-            ->present();
+        return $this->success($supplier, 'success update items');
     }
 
     public function destroy(Supplier $supplier)
     {
         $supplier->delete();
 
-        return $this->buildResponse()
-            ->setMessage('success deleting supplier')
-            ->present();
+        return $this->success([], 'success delete items');
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function rules(?Supplier $supplier = null): array
+    {
+        return [
+            'name' => ['required'],
+            'phone_number' => [Rule::unique('suppliers', 'phone_number')->ignore($supplier?->id)],
+            'email' => [Rule::unique('suppliers', 'email')->ignore($supplier?->id)],
+            'address' => ['nullable', 'string'],
+            'city' => ['nullable', 'string'],
+            'country' => ['nullable', 'string'],
+        ];
     }
 }

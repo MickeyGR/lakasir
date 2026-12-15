@@ -27,19 +27,25 @@ trait TableProduct
                 // * show the product when the type is service but that has a 0 stock
                 // * show the product when the type is procut but that has a 0 stock and then has a is_non_stock true
                 Product::query()
+                    ->withAvailableStock()
+                    ->with(['cartItems'])
                     ->where(function ($query) {
                         $query->where('type', 'product')
                             ->where(function ($query) {
-                                $query->where('stock', '>', 0)
+                                $query->whereHas('stocks', function ($query) {
+                                    $query->where('is_ready', 1)
+                                        ->where('type', 'in')
+                                        ->where('stock', '>', 0);
+                                })
                                     ->orWhere('is_non_stock', true);
                             })
-                        ->orWhere('type', 'service');
+                            ->orWhere('type', 'service');
                     })
                     ->where('show', true)
-                    // ->orWhere('type', 'service')
-                    ->limit(12)
+                // ->orWhere('type', 'service')
             )
-            ->paginated(false)
+            ->defaultPaginationPageOption(12)
+            ->paginationPageOptions([12])
             ->columns([
                 Stack::make([
                     ImageColumn::make('hero_image')
@@ -58,14 +64,13 @@ trait TableProduct
                         ->columnStart(0),
                     TextColumn::make('name')
                         ->size('lg')
-                        ->searchable(query: function ($query, $search) {
-                            return $query->where(function ($q) use ($search) {
-                                $q->where('sku', 'like', "%{$search}%")
-                                    ->orWhere('name', 'like', "%{$search}%")
-                                    ->orWhereHas('barcodes', function ($barcodeQuery) use ($search) {
-                                        $barcodeQuery->where('code', 'like', "%{$search}%");
-                                    });
-                            });
+                        ->searchable(query: function ($query, string $search): void {
+                            $query->where('sku', 'like', "%{$search}%")
+                                ->orWhere('name', 'like', "%{$search}%")
+                                ->orWhereHas('barcodes', function ($query) use ($search) {
+                                    $query->where('code', 'like', "%{$search}%")
+                                        ->where('is_active', true);
+                                });
                         })
                         ->extraAttributes([
                             'class' => 'font-bold',
@@ -87,7 +92,7 @@ trait TableProduct
                         ->extraAttributes([
                             'class' => 'font-bold',
                         ])
-                        ->formatStateUsing(fn (Product $product) => __('Stock').': '.$product->stocks()->sum('stock')),
+                        ->formatStateUsing(fn (Product $product) => __('Stock').': '.$product->stock_calculate),
                 ]),
             ])
             ->contentGrid([
@@ -124,12 +129,10 @@ trait TableProduct
                     ->action(fn (Product $product, array $data) => $this->addCart($product, $data))
                     ->hiddenLabel(),
                 Action::make('cart')
-                    ->label(function (Product $product) {
-                        return $product->CartItems()->first()?->qty ?? '';
-                    })
+                    ->label(fn (Product $product) => $product->cartItemForCashier()?->qty ?? '')
                     ->color('white')
                     ->icon('heroicon-o-shopping-bag')
-                    ->hidden(fn (Product $product) => ! $product->CartItems()->exists()),
+                    ->hidden(fn (Product $product) => $product->cartItemForCashier() === null),
             ]);
     }
 }

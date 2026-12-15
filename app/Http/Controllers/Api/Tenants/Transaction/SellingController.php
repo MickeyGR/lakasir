@@ -66,6 +66,7 @@ class SellingController extends Controller
 
     /**
      * @requestMediaType application/json
+     *
      * @body array{
      *   member_id: 1,
      *   payment_method_id: 3,
@@ -75,6 +76,7 @@ class SellingController extends Controller
      *     array{product_id: 1, qty: 2, price: 12000000, discount: 0, note: "Extra wrapping"}
      *   }
      * }
+     *
      * @response array{success: true, message: "success create selling", data: array(id: 2, code: "SELL0002")}
      */
     public function store(TransactionSellingStoreRequest $request)

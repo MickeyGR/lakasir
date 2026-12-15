@@ -2,9 +2,12 @@
 
 namespace App\Http\Resources;
 
-use Illuminate\Http\Request;
+use App\Models\Tenants\Printer;
 use Illuminate\Http\Resources\Json\JsonResource;
 
+/**
+ * @mixin Printer
+ */
 class PrinterResource extends JsonResource
 {
     /**

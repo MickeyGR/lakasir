@@ -12,7 +12,9 @@ class MetaCatalogController extends Controller
      * Stream the tenant storefront catalog in Meta-compatible CSV format.
      *
      * @summary Meta/Facebook catalog feed
+     *
      * @operationId storefront.meta.catalog
+     *
      * @tags Storefront
      *
      * @response 200 scenario="CSV feed" text/csv

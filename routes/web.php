@@ -6,6 +6,9 @@ use Livewire\Volt\Volt;
 
 Volt::route('/', 'pages/welcome');
 
+Route::get('/auth/register', RegisterTenantForm::class)
+    ->name('auth.register');
+
 Route::get('/up', function () {
     return response()->json([
         'status' => 'ok',
@@ -19,14 +22,3 @@ Route::get('/serviceworker.js', function () {
     return response()->file(public_path('serviceworker.js'))
         ->header('Content-Type', 'application/javascript');
 });
-
-Route::get('/auth/register', RegisterTenantForm::class)
-    ->name('auth.register');
-
-Route::middleware([
-    'web',
-])
-    ->prefix('admin')
-    ->group(function () {
-        //
-    });

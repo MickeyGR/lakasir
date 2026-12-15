@@ -7,7 +7,6 @@ use App\Models\Tenants\UploadedFile;
 use App\Models\Tenants\User;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Storage;
-use Illuminate\Support\Str;
 
 class AboutService
 {
@@ -35,56 +34,40 @@ class AboutService
             $owner->save();
         }
 
-        if (! array_key_exists('photo_url', $data)) {
-            return;
-        }
+        if (array_key_exists('uploaded_file_id', $data)) {
+            $tmpFile = UploadedFile::find($data['uploaded_file_id']);
 
-        if (blank($data['photo_url'])) {
-            $this->deletePhoto($about->photo);
-
-            if ($about->photo !== null) {
+            if ($tmpFile && $tmpFile->relative_path !== $about->photo) {
+                $relativePath = $tmpFile->moveToPublic('profile', $about->photo ?: null);
                 $about->update([
-                    'photo' => null,
+                    'photo' => $relativePath,
                 ]);
+            } elseif (! $tmpFile && $about->photo) {
+                $this->deletePhoto($about);
             }
-
-            return;
         }
 
-        if ($data['photo_url'] !== $about->photo) {
-            /** @var \App\Models\Tenants\UploadedFile $tmpFile */
-            $tmpFile = UploadedFile::where('url', $data['photo_url'])->first();
-            $url = $data['photo_url'];
-            if ($tmpFile?->disk === 'tmp') {
-                $url = $tmpFile->moveToPuplic('profile', $about->photo ? Str::of($about->photo)->after('profile/') : null);
-            } else {
-                $this->deletePhoto($about->photo);
-            }
-            $about->update([
-                'photo' => $url,
-            ]);
+        if (array_key_exists('uploaded_file_id', $data) && $data['uploaded_file_id'] === null && $about->photo) {
+            $this->deletePhoto($about);
         }
     }
 
-    private function deletePhoto(?string $photoUrl): void
+    private function deletePhoto(About $about): void
     {
-        if (blank($photoUrl)) {
-            return;
+        $uploadedFile = UploadedFile::where('relative_path', $about->photo)->first()
+            ?? UploadedFile::where('url', $about->photo)->first();
+
+        if ($uploadedFile) {
+            $uploadedFile->deleteFromPublic('profile');
+        } else {
+            $uploadDisk = config('filesystems.upload_disk');
+            if (Storage::disk($uploadDisk)->exists($about->photo)) {
+                Storage::disk($uploadDisk)->delete($about->photo);
+            }
         }
 
-        /** @var UploadedFile|null $tmpFile */
-        $tmpFile = UploadedFile::where('url', $photoUrl)->first();
-
-        if ($tmpFile) {
-            $tmpFile->deleteFromPublic('profile');
-
-            return;
-        }
-
-        $path = ltrim((string) Str::of(parse_url($photoUrl, PHP_URL_PATH) ?? '')->after('/storage/'), '/');
-
-        if ($path !== '' && Storage::disk('public')->exists($path)) {
-            Storage::disk('public')->delete($path);
-        }
+        $about->update([
+            'photo' => null,
+        ]);
     }
 }

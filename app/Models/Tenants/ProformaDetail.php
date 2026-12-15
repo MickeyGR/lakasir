@@ -2,35 +2,34 @@
 
 namespace App\Models\Tenants;
 
-use Illuminate\Database\Eloquent\Model;
-use Illuminate\Database\Eloquent\Factories\HasFactory;
+use App\Traits\BelongsToCompany;
 use Illuminate\Database\Eloquent\Casts\Attribute;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class ProformaDetail extends Model
 {
-    use HasFactory;
+    use BelongsToCompany, HasFactory;
 
     protected $fillable = [
         'proforma_id',
         'product_id',
         'qty',
         'price',
-        'discount_price'
+        'discount_price',
     ];
 
-    public function product()
+    public function product(): BelongsTo
     {
         return $this->belongsTo(Product::class);
     }
 
-    public function proforma()
+    public function proforma(): BelongsTo
     {
         return $this->belongsTo(Proforma::class);
     }
 
-    /**
-     * Precio por unidad (igual que en SellingDetail)
-     */
     public function pricePerUnit(): Attribute
     {
         return Attribute::make(
@@ -38,9 +37,6 @@ class ProformaDetail extends Model
         );
     }
 
-    /**
-     * Precio total del ítem después del descuento (igual que en SellingDetail)
-     */
     public function totalPrice(): Attribute
     {
         return Attribute::make(

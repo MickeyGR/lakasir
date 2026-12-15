@@ -1,8 +1,8 @@
 <?php
 
 use App\Livewire\Forms\Auth\RegisterTenantForm;
+use App\Models\Company;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Facades\DB;
 
 use function Pest\Laravel\get;
 use function Pest\Livewire\livewire;
@@ -10,16 +10,15 @@ use function Pest\Livewire\livewire;
 uses(RefreshDatabase::class);
 
 beforeEach(function () {
-    config(['tenancy.central_domains' => ['localhost.com']]);
-    DB::statement('DROP DATABASE IF EXISTS lakasir_orphanstoreweb');
-    DB::statement('CREATE DATABASE lakasir_orphanstoreweb');
+    config(['app.central_domain' => 'localhost.com']);
 });
 
-afterEach(function () {
-    DB::statement('DROP DATABASE IF EXISTS lakasir_orphanstoreweb');
-});
+it('shows a form error instead of crashing when the shop domain already exists', function () {
+    Company::create([
+        'name' => 'Existing Store',
+        'domain' => 'orphanstoreweb.localhost.com',
+    ]);
 
-it('shows a form error instead of crashing when the tenant database already exists', function () {
     get('/auth/register')
         ->assertSeeLivewire(RegisterTenantForm::class);
 

@@ -6,7 +6,6 @@ use App\Filament\Tenant\Resources\ProformaResource;
 use App\Models\Tenants\About;
 use Filament\Actions\Action;
 use Filament\Resources\Pages\ViewRecord;
-use Filament\Support\RawJs;
 
 class ViewProforma extends ViewRecord
 {
@@ -27,14 +26,14 @@ class ViewProforma extends ViewRecord
     {
         return [
             Action::make('print')
-            ->label('Imprimir Proforma')
-            ->icon('heroicon-o-printer')
-            ->color('warning')
+                ->label('Imprimir Proforma')
+                ->icon('heroicon-o-printer')
+                ->color('warning')
             // Usamos Alpine.js para añadir un evento de clic directo al botón.
             // Esto es más robusto.
-            ->extraAttributes([
-                'x-on:click' => 'window.print()',
-            ]),
+                ->extraAttributes([
+                    'x-on:click' => 'window.print()',
+                ]),
         ];
     }
 }

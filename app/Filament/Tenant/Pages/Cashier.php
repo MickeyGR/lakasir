@@ -9,14 +9,18 @@ use App\Filament\Tenant\Pages\Traits\TableProduct;
 use App\Filament\Tenant\Resources\Traits\RefreshThePage;
 use App\Models\Tenants\About;
 use App\Models\Tenants\CartItem;
+use App\Models\Tenants\CashDrawer;
 use App\Models\Tenants\Member;
 use App\Models\Tenants\PaymentMethod;
+use App\Models\Tenants\PriceUnit;
+use App\Models\Tenants\Profile;
+use App\Models\Tenants\Proforma;
+use App\Models\Tenants\ProformaDetail;
 use App\Models\Tenants\Selling;
 use App\Models\Tenants\Setting;
 use App\Models\Tenants\Table;
 use App\Models\Tenants\Voucher as TenantsVoucher;
-use App\Rules\CheckProductStock;
-use App\Rules\ShouldSameWithSellingDetail;
+use App\Services\Tenants\CashDrawerService;
 use App\Services\Tenants\SellingService;
 use App\Services\VoucherService;
 use App\Traits\HasTranslatableResource;
@@ -31,11 +35,6 @@ use Filament\Support\RawJs;
 use Filament\Tables\Contracts\HasTable;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Collection as CollectionSupport;
-use Illuminate\Support\Facades\Validator;
-use Illuminate\Validation\Rule;
-use Illuminate\Validation\ValidationException;
-use App\Models\Tenants\Proforma;
-use App\Models\Tenants\ProformaDetail;
 
 class Cashier extends Page implements HasForms, HasTable
 {
@@ -63,6 +62,8 @@ class Cashier extends Page implements HasForms, HasTable
 
     public string $currency;
 
+    public string $locale;
+
     public float $sub_total = 0;
 
     public float $total_price = 0;
@@ -71,7 +72,22 @@ class Cashier extends Page implements HasForms, HasTable
 
     public ?Collection $tableOption;
 
+    public bool $cashDrawerEnabled = false;
+
+    public bool $cashDrawerOpen = false;
+
+    public ?array $cashDrawerSummary = null;
+
+    public float $cashDrawerCash = 0;
+
+    public ?float $countedCash = null;
+
     private float $discount_price = 0;
+
+    public static function canAccess(): bool
+    {
+        return can('create selling');
+    }
 
     public function mount()
     {
@@ -81,9 +97,13 @@ class Cashier extends Page implements HasForms, HasTable
 
         $this->currency = Setting::get('currency', 'IDR');
 
+        $this->locale = Profile::get()->locale ?? 'en';
+
         $this->cartItems = CartItem::query()
             ->select('*')
-            ->with('product')
+            // priceUnit is read once per line in calculateTotalPrice(); the
+            // price-setting panel then reads product->priceUnits per line.
+            ->with(['product.priceUnits', 'priceUnit'])
             ->orderByDesc('created_at')
             ->cashier()
             ->get();
@@ -110,12 +130,96 @@ class Cashier extends Page implements HasForms, HasTable
         $this->tableOption = Table::select('id', 'number')->get();
 
         $this->storeCartForm->fill([
-            'payment_method_id' => 1,
+            'payment_method_id' => null,
             'total_price' => $this->total_price,
             'friend_price' => false,
         ]);
 
         $this->fillPayemntMethod();
+
+        $this->refreshCashDrawer();
+    }
+
+    public function refreshCashDrawer(): void
+    {
+        $this->cashDrawerEnabled = (bool) Setting::get('cash_drawer_enabled', false);
+
+        $cashDrawer = CashDrawer::lastOpened()->first();
+        $this->cashDrawerOpen = $cashDrawer !== null;
+        $this->cashDrawerSummary = $cashDrawer ? app(CashDrawerService::class)->summary($cashDrawer) : null;
+    }
+
+    public function openCashDrawer(): void
+    {
+        abort_unless(can('open cash drawer'), 403);
+
+        $this->validate([
+            'cashDrawerCash' => ['required', 'numeric', 'min:0'],
+        ]);
+
+        if (CashDrawer::lastOpened()->exists()) {
+            Notification::make()
+                ->title(__('Cash drawer is already open'))
+                ->danger()
+                ->send();
+
+            $this->dispatch('close-modal', id: 'open-cash-drawer');
+            $this->refreshCashDrawer();
+
+            return;
+        }
+
+        CashDrawer::create([
+            'cash' => $this->cashDrawerCash,
+            'opened_by' => auth()->id(),
+        ]);
+
+        $this->cashDrawerCash = 0;
+        $this->dispatch('close-modal', id: 'open-cash-drawer');
+
+        Notification::make()
+            ->title(__('Cash drawer opened'))
+            ->success()
+            ->send();
+
+        $this->refreshCashDrawer();
+    }
+
+    public function closeCashDrawer(): void
+    {
+        abort_unless(can('close cash drawer'), 403);
+
+        $this->validate([
+            'countedCash' => ['nullable', 'numeric', 'min:0'],
+        ]);
+
+        $cashDrawer = CashDrawer::lastOpened()->first();
+        if (! $cashDrawer) {
+            Notification::make()
+                ->title(__('Cash drawer is already closed'))
+                ->danger()
+                ->send();
+
+            $this->refreshCashDrawer();
+
+            return;
+        }
+
+        $cashDrawer->update([
+            'closed_by' => auth()->id(),
+            'closed_at' => now(),
+            'counted_cash' => $this->countedCash,
+        ]);
+
+        $this->cashDrawerOpen = false;
+        $this->cashDrawerSummary = app(CashDrawerService::class)->summary($cashDrawer);
+        $this->countedCash = null;
+        $this->dispatch('open-modal', id: 'cash-drawer-summary');
+
+        Notification::make()
+            ->title(__('Cash drawer closed'))
+            ->success()
+            ->send();
     }
 
     protected function getForms(): array
@@ -188,7 +292,9 @@ class Cashier extends Page implements HasForms, HasTable
                 }
             });
             $this->discount_price += floatval($discount_price);
-            $this->total_price = $this->sub_total + ($this->sub_total * $this->tax / 100) - $this->discount_price;
+            // Tax is charged on the price after discounts, as on the server (SellingService::calculate()).
+            $taxable = max(0, $this->sub_total - $this->discount_price);
+            $this->total_price = $taxable + ($taxable * $this->tax / 100);
         }
         $this->fillMember();
         $this->fillPayemntMethod();
@@ -199,11 +305,9 @@ class Cashier extends Page implements HasForms, HasTable
     private function fillPayemntMethod()
     {
         $paymentMethod = collect($this->paymentMethods)->filter(function ($value, int $key) {
-            return $value['id'] == $this->cartDetail['payment_method_id'];
+            return $value['id'] == ($this->cartDetail['payment_method_id'] ?? null);
         })->first();
-        if (isset($paymentMethod['name'])) {
-            $this->cartDetail['payment_method_label'] = $paymentMethod['name'];
-        }
+        $this->cartDetail['payment_method_label'] = $paymentMethod['name'] ?? null;
     }
 
     private function fillMember()
@@ -233,42 +337,8 @@ class Cashier extends Page implements HasForms, HasTable
             })->toArray(),
         ]);
 
-        $pMethod = PaymentMethod::find($request['payment_method_id']);
-        if (! $pMethod) {
-            $pMethod = PaymentMethod::create([
-                'name' => 'Cash',
-                'is_cash' => true,
-                'is_debit' => false,
-                'is_credit' => false,
-                'is_wallet' => false,
-                'icon' => 'assets/images/payment-methods/cash.png',
-            ]);
-        }
-        $validator = Validator::make($request, [
-            'fee' => ['numeric'],
-            'payment_method_id' => ['required'],
-            'member_id' => Rule::requiredIf(fn() => $pMethod->is_credit),
-            'due_date' => Rule::requiredIf(fn() => $pMethod->is_credit),
-            'payed_money' => [
-                ! $pMethod->is_credit ? 'gte:total_price' : null,
-                Rule::requiredIf(fn() => ! $pMethod->is_credit),
-            ],
-            'total_price' => ['required_if:friend_price,true', 'numeric'],
-            'total_qty' => ['required_if:friend_price,true', 'numeric', new ShouldSameWithSellingDetail('qty', $request['products'])],
-            'friend_price' => ['required', 'boolean'],
-            'products' => ['required', 'array'],
-            'products.*.product_id' => ['required', 'exists:products,id'],
-            'products.*.price_unit_id' => ['nullable', 'exists:price_units,id'],
-            'products.*.price' => ['required_if:friend_price,true', 'numeric'],
-            'products.*.qty' => ['required', 'numeric', 'min:1', new CheckProductStock],
-        ]);
-        if ($validator->fails()) {
-            throw ValidationException::withMessages($validator->messages()->toArray());
-
-            return;
-        }
-        $data = array_merge($request, $sellingService->mapProductRequest($request));
-        $selling = $sellingService->create($data);
+        // Same rules and total checks as the API (TransactionSellingStoreRequest).
+        $selling = $sellingService->checkout($request);
         CartItem::query()
             ->cashier()
             ->delete();
@@ -280,7 +350,7 @@ class Cashier extends Page implements HasForms, HasTable
 
         $this->mount();
 
-        $this->dispatch('selling-created', selling: $selling->load('sellingDetails.product', 'table'));
+        $this->dispatch('selling-created', selling: $selling->load('sellingDetails.product', 'table', 'user', 'paymentMethod', 'member'));
     }
 
     public function assignVoucher(string $code)
@@ -297,7 +367,7 @@ class Cashier extends Page implements HasForms, HasTable
 
     private function validateVoucher(string $code): bool
     {
-        $voucherService = new VoucherService();
+        $voucherService = new VoucherService;
         $voucher = $voucherService->applyable($code, $this->total_price);
         if (! $voucher) {
             Notification::make('voucher_not_found')
@@ -314,7 +384,9 @@ class Cashier extends Page implements HasForms, HasTable
             }
         });
         $this->discount_price += $voucher->calculate();
-        $this->total_price = $this->sub_total + ($this->sub_total * $this->tax / 100) - $this->discount_price;
+        // Tax is charged on the price after discounts, as on the server (SellingService::calculate()).
+        $taxable = max(0, $this->sub_total - $this->discount_price);
+        $this->total_price = $taxable + ($taxable * $this->tax / 100);
 
         return true;
     }
@@ -336,47 +408,47 @@ class Cashier extends Page implements HasForms, HasTable
             }
         });
 
-        $this->total_price = $this->sub_total + ($this->sub_total * $this->tax / 100) - $this->discount_price;
+        // Tax is charged on the price after discounts, as on the server (SellingService::calculate()).
+        $taxable = max(0, $this->sub_total - $this->discount_price);
+        $this->total_price = $taxable + ($taxable * $this->tax / 100);
     }
 
     public function generateProforma(): void
     {
-        // 1. Validar que el carrito no esté vacío
         if ($this->cartItems->isEmpty()) {
             Notification::make()
                 ->title('El carrito está vacío')
                 ->warning()
                 ->send();
+
             return;
         }
 
-        // 2. Crear la proforma
         $proforma = Proforma::create([
             'user_id' => auth()->id(),
             'member_id' => $this->cartDetail['member_id'] ?? null,
-            'number' => 'PRO-' . date('YmdHis'), // Generador de número simple, puedes mejorarlo
+            'number' => 'PRO-'.date('YmdHis'),
             'total_price' => $this->total_price,
             'status' => 'pending',
         ]);
 
-        // 3. Guardar los detalles de la proforma (CON LA CORRECCIÓN)
         foreach ($this->cartItems as $item) {
-            // Determinamos el precio unitario correcto, igual que en la función de calcular total.
-            $unitPrice = $item->priceUnit?->selling_price ?? $item->price;
+            /** @var CartItem $item */
+            /** @var PriceUnit|null $priceUnit */
+            $priceUnit = $item->priceUnit;
+            $unitPrice = $priceUnit?->selling_price ?? $item->price;
 
             ProformaDetail::create([
                 'proforma_id' => $proforma->id,
                 'product_id' => $item->product_id,
                 'qty' => $item->qty,
-                'price' => $unitPrice, // <-- LA LÍNEA CORREGIDA
+                'price' => $unitPrice,
                 'discount_price' => $item->discount_price,
             ]);
         }
 
-        // 4. Limpiar el carrito
         $this->clearCart();
 
-        // 5. Enviar una notificación de éxito
         Notification::make()
             ->title('Proforma generada con éxito')
             ->success()

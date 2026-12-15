@@ -28,7 +28,7 @@ class ReceivablePaymentsRelationManager extends RelationManager
 
     public function __construct()
     {
-        $this->dPService = new ReceivablePaymentService();
+        $this->dPService = new ReceivablePaymentService;
     }
 
     public static function canViewForRecord(Model|Receivable $ownerRecord, string $pageClass): bool
@@ -49,14 +49,12 @@ class ReceivablePaymentsRelationManager extends RelationManager
                     ->translateLabel(),
                 Tables\Columns\TextColumn::make('amount')
                     ->translateLabel()
-                    ->money(Setting::get('currency', 'IDR'))
-,
+                    ->money(Setting::get('currency', 'IDR')),
                 Tables\Columns\TextColumn::make('paymentMethod.name')
                     ->translateLabel(),
                 Tables\Columns\TextColumn::make('last_receivable')
                     ->translateLabel()
-                    ->money(Setting::get('currency', 'IDR'))
-,
+                    ->money(Setting::get('currency', 'IDR')),
                 Tables\Columns\TextColumn::make('date')
                     ->translateLabel()
                     ->date(),

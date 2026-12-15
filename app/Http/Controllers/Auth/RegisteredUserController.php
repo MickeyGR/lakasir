@@ -9,18 +9,16 @@ class RegisteredUserController extends Controller
 {
     public function __invoke(RegisterRequest $request)
     {
-        $tenant = $request->register();
-        if ($tenant) {
-            return response()->json([
-                'success' => true,
-                'message' => 'Success!',
-                'data' => $tenant,
-            ]);
-        }
+        $company = $request->register();
 
         return response()->json([
-            'success' => false,
-            'message' => 'Failed!',
+            'success' => true,
+            'message' => 'tenant registered',
+            'data' => [
+                'id' => $company->id,
+                'name' => $company->name,
+                'domain' => $company->domain,
+            ],
         ]);
     }
 }

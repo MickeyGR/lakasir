@@ -6,7 +6,6 @@ use App\Constants\StockType;
 use App\Events\RecalculateEvent;
 use App\Features\ProductExpired;
 use App\Filament\Tenant\Resources\ProductResource\Traits\HasProductForm;
-use App\Models\Tenants\Product;
 use App\Models\Tenants\Setting;
 use App\Models\Tenants\Stock;
 use App\Services\Tenants\StockService;
@@ -49,12 +48,10 @@ class StocksRelationManager extends RelationManager
                     ->translateLabel(),
                 Tables\Columns\TextColumn::make('initial_price')
                     ->translateLabel()
-                    ->money(Setting::get('currency', 'IDR'))
-,
+                    ->money(Setting::get('currency', 'IDR')),
                 Tables\Columns\TextColumn::make('selling_price')
                     ->translateLabel()
-                    ->money(Setting::get('currency', 'IDR'))
-,
+                    ->money(Setting::get('currency', 'IDR')),
             ])
             ->headerActions([
                 Tables\Actions\CreateAction::make()
@@ -64,14 +61,24 @@ class StocksRelationManager extends RelationManager
                             'is_ready' => true,
                         ]));
 
-                        $products = Product::find($this->ownerRecord->id);
-                        RecalculateEvent::dispatch($products, []);
+                        RecalculateEvent::dispatch(collect([$this->ownerRecord]), []);
                     })
                     ->createAnother(false),
             ])
             ->actions([
-                Tables\Actions\EditAction::make(),
-                Tables\Actions\DeleteAction::make(),
+                Tables\Actions\EditAction::make()
+                    ->action(function (Stock $record, array $data, StockService $stockService) {
+                        $stockService->update($record, array_merge($data, [
+                            'product_id' => $record->product_id,
+                        ]));
+                        RecalculateEvent::dispatch(collect([$record->product]), []);
+                    }),
+                Tables\Actions\DeleteAction::make()
+                    ->action(function (Stock $record) {
+                        $product = $record->product;
+                        $record->delete();
+                        RecalculateEvent::dispatch(collect([$product]), []);
+                    }),
             ])
             ->bulkActions([
                 Tables\Actions\BulkActionGroup::make([

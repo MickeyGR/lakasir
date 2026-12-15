@@ -3,9 +3,10 @@
 namespace App\Livewire;
 
 // Importamos las clases necesarias
+use App\Models\Tenants\User;
 use Filament\Facades\Filament;
-use Livewire\Component;
 use Livewire\Attributes\On;
+use Livewire\Component;
 
 class UserDarkModeToggle extends Component
 {
@@ -18,7 +19,7 @@ class UserDarkModeToggle extends Component
     {
         // Usamos Filament::auth()->user() que es seguro aquí porque este
         // código solo se ejecuta en respuesta a una acción del usuario en el navegador.
-        /** @var \App\Models\Tenants\User $user */
+        /** @var User $user */
         $user = Filament::auth()->user();
 
         // Actualizamos la preferencia del usuario en la base de datos.

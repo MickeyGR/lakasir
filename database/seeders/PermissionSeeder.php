@@ -3,32 +3,18 @@
 namespace Database\Seeders;
 
 use App\Constants\Role;
-use App\Models\Tenants\User;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Collection;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role as ModelsRole;
-use Spatie\Permission\PermissionRegistrar;
 
 class PermissionSeeder extends Seeder
 {
     public function run()
     {
-        app(PermissionRegistrar::class)->forgetCachedPermissions();
         $this->deletePermission();
         $permissions = $this->getPermissions();
         $permissions->each(fn ($roles) => $this->savePermission($roles));
-
-        if ($user = User::first()) {
-            $adminRole = ModelsRole::firstOrCreate([
-                'name' => Role::admin,
-                'guard_name' => 'web',
-            ]);
-            if (! $user->hasRole($adminRole)) {
-                $user->assignRole($adminRole);
-            }
-        }
-        app(PermissionRegistrar::class)->forgetCachedPermissions();
     }
 
     private function crudRolePermission(): array
@@ -39,7 +25,7 @@ class PermissionSeeder extends Seeder
                 'permissions' => [
                     'user' => [
                         'permission' => [
-                            'c', 'r', 'u', 'd',
+                            'c', 'r', 'u', 'd', 'assign',
                         ],
                         'guard' => ['web'],
                     ],
@@ -91,6 +77,12 @@ class PermissionSeeder extends Seeder
                         ],
                         'guard' => ['web', 'sanctum'],
                     ],
+                    'friend price' => [
+                        'permission' => [
+                            'use',
+                        ],
+                        'guard' => ['web', 'sanctum'],
+                    ],
                     'secure initial price' => [
                         'permission' => [
                             'enable', 'verify',
@@ -115,12 +107,6 @@ class PermissionSeeder extends Seeder
                         ],
                         'guard' => ['web'],
                     ],
-                    'web app' => [
-                        'permission' => [
-                            'access',
-                        ],
-                        'guard' => ['web'],
-                    ],
                     'cashier report' => [
                         'permission' => [
                             'generate',
@@ -134,6 +120,12 @@ class PermissionSeeder extends Seeder
                         'guard' => ['web', 'sanctum'],
                     ],
                     'product report' => [
+                        'permission' => [
+                            'generate',
+                        ],
+                        'guard' => ['web', 'sanctum'],
+                    ],
+                    'purchasing report' => [
                         'permission' => [
                             'generate',
                         ],
@@ -215,13 +207,19 @@ class PermissionSeeder extends Seeder
                         'permission' => [
                             'r',
                         ],
-                        'guard' => ['web'],
+                        'guard' => ['web', 'sanctum'],
                     ],
                     'sales overview' => [
                         'permission' => [
                             'r',
                         ],
-                        'guard' => ['web'],
+                        'guard' => ['web', 'sanctum'],
+                    ],
+                    'setting' => [
+                        'permission' => [
+                            'r', 'u',
+                        ],
+                        'guard' => ['web', 'sanctum'],
                     ],
                     'discount overview' => [
                         'permission' => [
@@ -249,16 +247,34 @@ class PermissionSeeder extends Seeder
                     ],
                     'update app' => [
                         'permission' => [
-                            'can'
+                            'can',
                         ],
-                        'guard' => ['web', 'sanctum']
+                        'guard' => ['web', 'sanctum'],
                     ],
                     'restore app' => [
                         'permission' => [
-                            'can'
+                            'can',
                         ],
-                        'guard' => ['web', 'sanctum']
-                    ]
+                        'guard' => ['web', 'sanctum'],
+                    ],
+                    'general setting' => [
+                        'permission' => [
+                            'access',
+                        ],
+                        'guard' => ['web'],
+                    ],
+                    'printer' => [
+                        'permission' => [
+                            'access',
+                        ],
+                        'guard' => ['web'],
+                    ],
+                    'report' => [
+                        'permission' => [
+                            'access',
+                        ],
+                        'guard' => ['web'],
+                    ],
                 ],
             ],
         ];
@@ -321,10 +337,13 @@ class PermissionSeeder extends Seeder
 
     private function givePermissionToRole($role, $permission): void
     {
+        // Roles are per team, so the lookup must not match another shop's role
+        // of the same name. create() would fill company_id from the current
+        // team itself, but firstOrCreate cannot, hence the explicit pair.
         /** @var ModelsRole $role */
         $role = ModelsRole::firstOrCreate([
             'name' => $role[0],
-            'guard_name' => $permission->guard_name,
+            'company_id' => getPermissionsTeamId(),
         ]);
         $role->permissions()->syncWithoutDetaching($permission);
     }
