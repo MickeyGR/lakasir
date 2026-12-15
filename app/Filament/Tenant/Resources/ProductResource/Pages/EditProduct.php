@@ -11,6 +11,7 @@ use Filament\Actions;
 use Filament\Actions\Action;
 use Filament\Resources\Pages\EditRecord;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\DB;
 
 class EditProduct extends EditRecord
 {
@@ -80,21 +81,23 @@ class EditProduct extends EditRecord
         /** @var Product $product */
         $product = $this->getRecord();
 
-        $newHeroImages = $data['hero_images'] ?? [];
+        return DB::transaction(function () use ($record, $data, $product) {
+            $newHeroImages = $data['hero_images'] ?? [];
 
-        if (! $product->hero_images) {
-            $product->hero_images = collect([]);
-        }
+            if (! $product->hero_images) {
+                $product->hero_images = collect([]);
+            }
 
-        $deletedHeroImages = collect($product->hero_images)->diff($newHeroImages);
+            $deletedHeroImages = collect($product->hero_images)->diff($newHeroImages);
 
-        $this->productService->handleDeleteUploadedFile($deletedHeroImages->toArray());
+            $this->productService->handleDeleteUploadedFile($deletedHeroImages->toArray());
 
-        $model = parent::handleRecordUpdate($record, $data);
+            $model = parent::handleRecordUpdate($record, $data);
 
-        $product->syncStockPrices();
+            $product->syncStockPrices();
 
-        return $model;
+            return $model;
+        });
     }
 
     public function afterSave()

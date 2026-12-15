@@ -83,15 +83,10 @@ class Product extends Model
      */
     public function scopeWithAvailableStock(Builder $query): Builder
     {
-        $method = Setting::get('selling_method', config('setting.selling_method'));
-
         return $query->withSum(
-            ['stocks as available_stock' => function (Builder $stocks) use ($method) {
-                $stocks->where('type', 'in');
-
-                if ($method !== 'normal') {
-                    $stocks->where('stock', '>', 0);
-                }
+            ['stocks as available_stock' => function (Builder $stocks) {
+                $stocks->where('type', 'in')
+                    ->where('stock', '>', 0);
             }],
             'stock',
         );
@@ -119,9 +114,9 @@ class Product extends Model
     }
 
     /**
-     * Keep the current stock batches in step with a price edited on the product.
-     * Otherwise the next recalculation (sale, purchase, stock opname) restores
-     * the old batch price on the product.
+     * Keep the available incoming stock batches in step with a price edited on
+     * the product. Otherwise the next recalculation (sale, purchase, stock
+     * opname) restores the old batch price on the product.
      */
     public function syncStockPrices(): void
     {
@@ -136,7 +131,10 @@ class Product extends Model
         }
 
         if ($updates !== []) {
-            $this->stocks()->update($updates);
+            $this->stocks()
+                ->where('type', 'in')
+                ->where('stock', '>', 0)
+                ->update($updates);
         }
     }
 
@@ -152,12 +150,11 @@ class Product extends Model
         return $this
             ->stocks()
             ->where('type', 'in')
+            ->where('stock', '>', 0)
             ->when($usingNormalPrice, fn (Builder $query) => $query->newestFirst())
             ->when($usingFifoPrice, fn (Builder $query) => $query
-                ->where('stock', '>', 0)
                 ->orderBy('created_at')->orderBy('date'))
             ->when($usingLifoPrice, fn (Builder $query) => $query
-                ->where('stock', '>', 0)
                 ->orderByDesc('created_at')->orderByDesc('date'));
     }
 
