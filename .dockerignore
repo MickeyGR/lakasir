@@ -1,5 +1,4 @@
 .git
-.gitignore
 .node_modules
 npm-debug.log
 Dockerfile
@@ -11,7 +10,9 @@ docker-compose*.yml
 !.env.example
 vendor
 node_modules
-storage/logs
-storage/framework/sessions
-storage/framework/views
-storage/debugbar
+
+# Keep the tracked .gitignore placeholders inside storage: Laravel resolves
+# storage/framework/views at boot (package:discover runs during composer install).
+!storage/logs/
+!storage/framework/sessions/
+!storage/framework/views/
