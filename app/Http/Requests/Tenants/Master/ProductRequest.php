@@ -48,6 +48,7 @@ class ProductRequest extends FormRequest
                 'sku' => $this->filled('sku') ? $this->sku : $product->sku,
                 'barcode' => $this->filled('barcode') ? $this->barcode : $product->barcodes()->primary()->active()->value('code'),
                 'name' => $this->filled('name') ? $this->name : $product->name,
+                'description' => $this->has('description') ? $this->description : $product->description,
                 'category' => $this->filled('category') ? $this->category : $product->category_id,
                 'stock' => $this->filled('stock') ? $this->stock : $product->stock,
                 'initial_price' => $this->filled('initial_price') ? $this->initial_price : $product->initial_price,
@@ -76,6 +77,7 @@ class ProductRequest extends FormRequest
                 }
             }],
             'name' => ['required', 'min:3'],
+            'description' => ['nullable', 'string', 'max:5000'],
             'category' => ['required'],
             'stock' => ['numeric', Rule::requiredIf(! $this->is_non_stock)],
             'initial_price' => ['numeric', 'required', 'lte:selling_price'],

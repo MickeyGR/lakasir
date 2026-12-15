@@ -81,6 +81,63 @@ test('store persists barcode to barcode relation', function () {
     expect($product->barcodes()->primary()->active()->value('code'))->toBe('API-BAR-001');
 });
 
+test('store persists and returns product description', function () {
+    $user = User::first();
+    $category = Category::factory()->create();
+    $description = "Batería original Lenovo.\nIncluye cargador y garantía de 6 meses.";
+
+    actingAs($user, 'sanctum')
+        ->postJson('/api/master/product', [
+            'name' => 'Producto con descripción',
+            'description' => $description,
+            'category' => $category->id,
+            'stock' => 4,
+            'initial_price' => 10000,
+            'selling_price' => 15000,
+            'type' => 'product',
+            'is_non_stock' => false,
+            'expired' => now()->addDay()->toDateString(),
+        ])
+        ->assertOk();
+
+    $product = Product::query()->where('name', 'Producto con descripción')->firstOrFail();
+    expect($product->description)->toBe($description);
+
+    actingAs($user, 'sanctum')
+        ->getJson("/api/master/product/{$product->id}")
+        ->assertOk()
+        ->assertJsonPath('data.description', $description);
+});
+
+test('update changes or clears product description and keeps it when omitted', function () {
+    $user = User::first();
+    $category = Category::factory()->create();
+    $product = Product::factory()->create([
+        'category_id' => $category->id,
+        'name' => 'Producto editable',
+        'description' => 'Descripción original',
+    ]);
+
+    actingAs($user, 'sanctum')
+        ->putJson("/api/master/product/{$product->id}", [
+            'description' => 'Descripción actualizada',
+        ])
+        ->assertOk();
+    expect($product->refresh()->description)->toBe('Descripción actualizada');
+
+    actingAs($user, 'sanctum')
+        ->putJson("/api/master/product/{$product->id}", [])
+        ->assertOk();
+    expect($product->refresh()->description)->toBe('Descripción actualizada');
+
+    actingAs($user, 'sanctum')
+        ->putJson("/api/master/product/{$product->id}", [
+            'description' => null,
+        ])
+        ->assertOk();
+    expect($product->refresh()->description)->toBeNull();
+});
+
 test('update persists changed barcode to barcode relation', function () {
     $user = User::first();
     $category = Category::factory()->create();

@@ -17,6 +17,7 @@ use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Select;
+use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Set;
 use Filament\Support\RawJs;
@@ -107,6 +108,15 @@ trait HasProductForm
             ->translateLabel()
             ->required()
             ->columnSpan(2);
+    }
+
+    public function generateDescriptionFormComponent(): Textarea
+    {
+        return Textarea::make('description')
+            ->translateLabel()
+            ->rows(4)
+            ->maxLength(5000)
+            ->columnSpanFull();
     }
 
     public function generateSkuFormComponent(): TextInput

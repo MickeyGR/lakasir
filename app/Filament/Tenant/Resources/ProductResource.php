@@ -212,6 +212,7 @@ class ProductResource extends Resource
                 ]),
             $this->generateNameFormComponent()
                 ->columnSpanFull(),
+            $this->generateDescriptionFormComponent(),
             $this->generateBarcodeFormComponent()
                 ->columnSpanFull(),
             $this->generateSkuFormComponent(),
@@ -239,6 +240,10 @@ class ProductResource extends Resource
             Infolists\Components\ImageEntry::make('hero_images'),
             TextEntry::make('name')
                 ->translateLabel(),
+            TextEntry::make('description')
+                ->translateLabel()
+                ->placeholder('—')
+                ->columnSpanFull(),
             TextEntry::make('category.name')
                 ->translateLabel(),
             TextEntry::make('sku')

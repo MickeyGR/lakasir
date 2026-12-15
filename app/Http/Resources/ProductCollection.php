@@ -14,6 +14,7 @@ class ProductCollection extends JsonResource
         return [
             'id' => $this->id,
             'name' => $this->name,
+            'description' => $this->description,
             'category' => $this->category,
             'category_id' => $this->category?->id,
             'initial_price' => $this->initial_price,

@@ -46,6 +46,7 @@ class ProductController extends Controller
      *       array{
      *         id: int,
      *         name: string,
+     *         description: ?string,
      *         category: array{id: int, name: string},
      *         category_id: int,
      *         initial_price: float,
@@ -106,6 +107,7 @@ class ProductController extends Controller
      *   data: array{
      *     id: int,
      *     name: string,
+     *     description: ?string,
      *     category: array{id: int, name: string},
      *     category_id: int,
      *     initial_price: float,

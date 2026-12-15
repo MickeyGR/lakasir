@@ -48,3 +48,20 @@ test('an invalid product is a 422 with the field errors', function () {
     ])->assertUnprocessable()
         ->assertJsonValidationErrors(['name', 'category', 'selling_price']);
 });
+
+test('the product description is limited to 5000 characters', function () {
+    $category = Category::factory()->create();
+
+    actingAs(User::first())->postJson('/api/master/product', [
+        'name' => 'Producto con descripción larga',
+        'description' => str_repeat('a', 5001),
+        'category' => $category->id,
+        'initial_price' => 5000,
+        'selling_price' => 10000,
+        'stock' => 12,
+        'type' => 'product',
+        'is_non_stock' => false,
+        'expired' => now()->addDay()->toDateString(),
+    ])->assertUnprocessable()
+        ->assertJsonValidationErrors(['description']);
+});

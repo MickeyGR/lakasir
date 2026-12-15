@@ -56,3 +56,18 @@ test('storefront product detail returns 404 for products hidden only from storef
         ->assertJsonPath('success', false)
         ->assertJsonPath('message', 'Product not found');
 });
+
+test('storefront product detail and listing expose the product description', function () {
+    $description = "Batería original Lenovo.\nIncluye cargador y garantía de 6 meses.";
+    $product = createStorefrontApiProduct([
+        'description' => $description,
+    ]);
+
+    get("/api/storefront/products/{$product->id}")
+        ->assertOk()
+        ->assertJsonPath('data.description', $description);
+
+    get('/api/storefront/products')
+        ->assertOk()
+        ->assertJsonPath('data.data.0.description', $description);
+});
