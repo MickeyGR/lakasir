@@ -124,7 +124,7 @@ class TenantPanelProvider extends PanelProvider
         $panel
             ->globalSearchKeyBindings(['command+k', 'ctrl+k'])
             ->sidebarFullyCollapsibleOnDesktop()
-            ->darkMode(config('app.dark_mode', true))
+            ->darkMode(true, false)
             ->databaseNotifications()
             ->id('tenant')
             ->font('Figtree', provider: LocalFontProvider::class)
